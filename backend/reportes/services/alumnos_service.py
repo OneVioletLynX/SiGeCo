@@ -13,8 +13,8 @@ def get_alumnos_data():
         "charts": {
             # --- Egresados vs Ingresantes ---
             "chartEgreIngre": {
-                "title": {"text": "Egresados vs Ingresantes", "textStyle": {"color": "#355CC0"}, "top": "10px", "left": "center"},
-                "legend": {"data": ["Egresados", "Ingresantes"], "textStyle": {"color": "#355CC0"}, "bottom": "10px"},
+                "title": {"text": "Egresados vs Ingresantes", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
+                "legend": {"data": ["Egresados", "Ingresantes"], "textStyle": {"color": "#053D4E"}, "bottom": "10px"},
                 "xAxis": {"type": "category", "data": charts_data["years"]},  
                 "yAxis": {"type": "value"},
                 "grid": {"top": 60, "right": 20, "bottom": 50, "left": 50},
@@ -25,7 +25,7 @@ def get_alumnos_data():
             },
             # --- Distribución por Carrera ---
             "chartPorCarrera": {
-                "title": {"text": "Distribución por Carrera", "textStyle": {"color": "#355CC0"}, "top": "10px", "left": "center"},
+                "title": {"text": "Distribución por Carrera", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
                 "tooltip": {"trigger": "item"},
                 "series": [{
                     "type": "pie",
@@ -35,7 +35,7 @@ def get_alumnos_data():
             },
             # --- Distribución por Género ---
             "chartGenero": {
-                "title": {"text": "Distribución por género", "textStyle": {"color": "#355CC0"}, "top": "10px", "left": "center"},
+                "title": {"text": "Distribución por género", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
                 "tooltip": {"trigger": "item"},
                 "series": [{
                     "type": "pie",
@@ -45,7 +45,7 @@ def get_alumnos_data():
             },
             # --- Distribución por Edad ---
             "chartEdad": {
-                "title": {"text": "Distribución por edad", "textStyle": {"color": "#355CC0"}, "top": "10px", "left": "center"},
+                "title": {"text": "Distribución por edad", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
                 "grid": {"top": 60, "right": 20, "bottom": 50, "left": 50},
                 "xAxis": {"type": "category", "data": ["18-22", "23-27", "28-32", "33+"]},
                 "yAxis": {"type": "value"},
@@ -53,7 +53,7 @@ def get_alumnos_data():
             },
             # --- Distribución Geográfica ---
             "chartGeografia": {
-                "title": {"text": "Distribución geográfica", "textStyle": {"color": "#355CC0"}, "top": "10px", "left": "center"},
+                "title": {"text": "Distribución geográfica", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
                 "tooltip": {"trigger": "item"},
                 "grid": {"top": 80, "right": 20, "bottom": 20, "left": 50},
                 "series": [{
@@ -61,6 +61,15 @@ def get_alumnos_data():
                     "radius": "50%",
                     "data": charts_data["por_geografia"]
                 }]
+            },
+            # --- Retención por cohorte ---
+            "chartRetencionCohorte": {
+                "title": {"text": "Retención por cohorte (% activos hoy)", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
+                "tooltip": {"trigger": "axis"},
+                "xAxis": {"type": "category", "data": charts_data["years"]},
+                "yAxis": {"type": "value", "max": 100, "axisLabel": {"formatter": "{value}%"}},
+                "grid": {"top": 60, "right": 20, "bottom": 50, "left": 50},
+                "series": [{"data": charts_data["retencion_cohorte"], "type": "line", "smooth": True, "areaStyle": {}}]
             }
         }
     }

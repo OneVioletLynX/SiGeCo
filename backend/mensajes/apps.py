@@ -26,14 +26,14 @@ class MensajesConfig(AppConfig):
         # Definimos la tarea repetitiva
         def worker():
             # Importamos aquí dentro para evitar errores de "Apps no cargadas"
-            from .mensajes_programados import procesar_mensajes_programados
-            
+            from .mensajes_programados import procesar_envios_pendientes
+
             logger.info("🤖 Robot de mensajería iniciado en segundo plano.")
-            
+
             while True:
                 try:
                     # Ejecutar la lógica de envío
-                    procesar_mensajes_programados()
+                    procesar_envios_pendientes()
                 except Exception as e:
                     logger.error(f"❌ Error en el robot de mensajería: {e}")
                 

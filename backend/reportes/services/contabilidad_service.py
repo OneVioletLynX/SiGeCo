@@ -1,17 +1,20 @@
-from reportes.repositories.contabilidad_repo import get_kpis_cont, get_charts_cont
+from reportes.repositories.contabilidad_repo import get_kpis_cont, get_charts_cont, get_lista_carreras
 
 
-def get_contabilidad_data():
+def get_contabilidad_data(fecha_desde=None, fecha_hasta=None, carrera_id=None):
     data_kpis = get_kpis_cont()
     kpis = data_kpis["kpis"]
-    data_charts = get_charts_cont()
-    
+    data_charts = get_charts_cont(fecha_desde, fecha_hasta, carrera_id)
+    kpis["proyeccion_ingresos"] = data_charts["proyeccion_ingresos"]
+
     data = {
         "kpis": kpis,
+        "top_morosos": data_charts["top_morosos"],
+        "carreras_filtro": get_lista_carreras(),
         "charts": {
             # --- Ingresos Mensuales ---
             "chartIngresos": {
-                "title": {"text": "Ingresos Mensuales", "textStyle": {"color": "#355CC0"},"top": "10px", "left": "center"},
+                "title": {"text": "Ingresos Mensuales", "textStyle": {"color": "#053D4E"},"top": "10px", "left": "center"},
                 "grid": {"top": "60px", "bottom": "30px", "left": "80px", "right": "20px"},
                 "xAxis": {"data": data_charts["meses_ingresos"]},
                 "yAxis": {"type": "value"},
@@ -19,7 +22,7 @@ def get_contabilidad_data():
             },
             # --- Distribución de medios de pago ---
             "chartMediosPago": {
-                "title": {"text": "Distribución de medios de pago", "textStyle": {"color": "#355CC0", "fontSize": 14},"top": "10px", "left": "center"},
+                "title": {"text": "Distribución de medios de pago", "textStyle": {"color": "#053D4E", "fontSize": 14},"top": "10px", "left": "center"},
                 "grid": {"top": "60px", "bottom": "30px", "left": "20px", "right": "20px"},
                 "tooltip": {"trigger": "item"},
                 "legend": {
@@ -36,7 +39,7 @@ def get_contabilidad_data():
             },
             # --- Deuda promedio por alumno ---
             "chartDeudaPromedio": {
-                "title": {"text": "Deuda promedio por alumno", "textStyle": {"color": "#355CC0", "fontSize": 16},"top": "10px", "left": "center"},
+                "title": {"text": "Deuda promedio por alumno", "textStyle": {"color": "#053D4E", "fontSize": 16},"top": "10px", "left": "center"},
                 "grid": {"top": 60, "right": 10, "bottom": 140, "left": 80}, 
                 "xAxis": {
                     "type": "category", 
@@ -55,7 +58,7 @@ def get_contabilidad_data():
             "chartDemoraPagos": {
                 "title": {
                     "text": "Demora promedio en pagos (días)", "top": "10px", "left": "center", 
-                    "textStyle": {"color": "#355CC0", "fontSize": 14}
+                    "textStyle": {"color": "#053D4E", "fontSize": 14}
                 },
                 "grid": {"top": "60px", "bottom": "30px", "left": "60px", "right": "20px"},
                 "xAxis": {"type": "category", "data": data_charts["meses_demora"]},

@@ -1,10 +1,13 @@
 from datetime import date
-from django.db.models import Count, Max, Min, Case, When, IntegerField, ExpressionWrapper
+from django.db.models import Count, Max, Min, Avg, Case, When, IntegerField, ExpressionWrapper
 from alumnos.models import Alumno
 from carreras.models import CarreraCursada, Carrera, Estado
 from django.db.models.functions import ExtractYear
 from ctacte.models import Pago, PagoDetalle, MesPago
 from django.utils import timezone
+
+ID_ACTIVO   = 1
+ID_INACTIVO = 2  # "baja" (ver carreras.CarreraCursada / módulo Alumnos)
 
 
 # =====================================================
@@ -12,7 +15,6 @@ from django.utils import timezone
 # =====================================================
 
 def get_kpis_alumnos():
-    ID_ACTIVO     = 1
     ID_FINALIZADO = 4
     anio_actual   = timezone.now().year
 
@@ -32,8 +34,10 @@ def get_kpis_alumnos():
         id_estado__id_estado=id_estado_egresado
     ).values('alumno_id').distinct().count()
 
-    # --- Ingresantes (campo anio_ingreso no disponible en el modelo) ---
-    cant_alumnos_ingresantes = 0
+    # --- Ingresantes del año actual ---
+    cant_alumnos_ingresantes = CarreraCursada.objects.filter(
+        anio_ingreso=anio_actual
+    ).values('alumno_id').distinct().count()
 
     # --- Tasa de retención ---
     cant_total = Alumno.objects.count()
@@ -64,6 +68,35 @@ def get_kpis_alumnos():
     promedio_meses_restantes = int(promedio_meses % 12)
     promedio_permanencia_fmt = f"{promedio_anos} año/s y {promedio_meses_restantes} meses"
 
+    # --- Tasa de abandono (bajas / total histórico con alguna cursada) ---
+    total_con_cursada = CarreraCursada.objects.values('alumno_id').distinct().count()
+    cant_alumnos_baja = CarreraCursada.objects.filter(
+        id_estado__id_estado=ID_INACTIVO
+    ).values('alumno_id').distinct().count()
+    tasa_abandono = (cant_alumnos_baja / total_con_cursada * 100) if total_con_cursada > 0 else 0
+
+    # --- Alumnos cursando más de una carrera activa a la vez ---
+    cant_multi_carrera = (
+        CarreraCursada.objects.filter(id_estado__id_estado=ID_ACTIVO)
+        .values('alumno_id')
+        .annotate(n_carreras=Count('carrera_id', distinct=True))
+        .filter(n_carreras__gt=1)
+        .count()
+    )
+
+    # --- Edad promedio ---
+    # `fecha_nacimiento` es opcional y hoy no está cargada para casi ningún
+    # alumno (mismo problema de datos ya documentado con `genero`) — se
+    # distingue "sin datos" de "0 años" para no mostrar un número engañoso.
+    today_year = date.today().year
+    try:
+        edad_promedio = Alumno.objects.filter(fecha_nacimiento__isnull=False).annotate(
+            edad=ExpressionWrapper(today_year - ExtractYear('fecha_nacimiento'), output_field=IntegerField())
+        ).aggregate(prom=Avg('edad'))['prom']
+        edad_promedio_fmt = f"{edad_promedio:.1f} años" if edad_promedio is not None else "Sin datos"
+    except Exception:
+        edad_promedio_fmt = "Sin datos"
+
     return {
         "kpis": {
             "alumnos_activos":     {"label": "Total alumnos activos",    "value": cant_alumnos_activos},
@@ -71,6 +104,9 @@ def get_kpis_alumnos():
             "alumnos_egresados":   {"label": "Total egresados",           "value": cant_alumnos_egresados},
             "tasa_retencion":      {"label": "Tasa de retención",         "value": tasa_retencion_fmt},
             "prom_permanencia":    {"label": "Promedio de permanencia",   "value": promedio_permanencia_fmt},
+            "tasa_abandono":       {"label": "Tasa de abandono",          "value": f"{tasa_abandono:.1f}%"},
+            "multi_carrera":       {"label": "Cursan más de una carrera", "value": cant_multi_carrera},
+            "edad_promedio":       {"label": "Edad promedio",             "value": edad_promedio_fmt},
         }
     }
 
@@ -89,8 +125,17 @@ def get_charts_alumnos():
     except Estado.DoesNotExist:
         id_estado_finalizado = 4
 
-    # --- Ingresantes por año (sin campo anio_ingreso → ceros) ---
-    ingresantes = [0] * len(years)
+    # --- Ingresantes por año ---
+    ingresantes_data = (
+        CarreraCursada.objects
+        .filter(anio_ingreso__gte=anio_inicio, anio_ingreso__lte=anio_actual)
+        .values('anio_ingreso')
+        .annotate(count=Count('alumno_id', distinct=True))
+    )
+    ingresantes = [
+        next((item['count'] for item in ingresantes_data if str(item['anio_ingreso']) == y), 0)
+        for y in years
+    ]
 
     # --- Egresados por año ---
     egresados_data = (
@@ -121,8 +166,18 @@ def get_charts_alumnos():
     )
     por_carrera = [{"value": item['value'], "name": item['carrera__descripcion']} for item in distribucion_carrera]
 
-    # --- Distribución por género (sin campo en el modelo) ---
-    por_genero = [{"value": 1, "name": "Sin datos"}]
+    # --- Distribución por género ---
+    GENERO_LABELS = {"F": "Femenino", "M": "Masculino", "X": "Otro"}
+    distribucion_genero = (
+        Alumno.objects
+        .values('genero')
+        .annotate(value=Count('id_alumno'))
+        .order_by('-value')
+    )
+    por_genero = [
+        {"value": item['value'], "name": GENERO_LABELS.get(item['genero'], "Sin especificar")}
+        for item in distribucion_genero
+    ]
 
     # --- Distribución por edad (FIX: usar today_year como entero) ---
     today_year = date.today().year
@@ -162,14 +217,41 @@ def get_charts_alumnos():
     except Exception:
         por_geografia = []
 
+    # --- Retención por cohorte (de los que ingresaron en año X, % que sigue activo hoy) ---
+    cohortes = (
+        CarreraCursada.objects
+        .filter(anio_ingreso__gte=anio_inicio, anio_ingreso__lte=anio_actual)
+        .values('anio_ingreso', 'alumno_id')
+        .distinct()
+    )
+    cohorte_por_anio = {y: set() for y in years}
+    for fila in cohortes:
+        y = str(fila['anio_ingreso'])
+        if y in cohorte_por_anio:
+            cohorte_por_anio[y].add(fila['alumno_id'])
+
+    ids_activos_hoy = set(
+        CarreraCursada.objects.filter(id_estado__id_estado=ID_ACTIVO)
+        .values_list('alumno_id', flat=True)
+    )
+    retencion_cohorte = []
+    for y in years:
+        cohorte = cohorte_por_anio[y]
+        if not cohorte:
+            retencion_cohorte.append(0)
+            continue
+        activos = len(cohorte & ids_activos_hoy)
+        retencion_cohorte.append(round(activos / len(cohorte) * 100, 1))
+
     return {
         "charts_data": {
-            "years":         years,
-            "ingresantes":   ingresantes,
-            "egresados":     egresados,
-            "por_carrera":   por_carrera,
-            "por_genero":    por_genero,
-            "por_edad":      por_edad,
-            "por_geografia": por_geografia,
+            "years":              years,
+            "ingresantes":        ingresantes,
+            "egresados":          egresados,
+            "por_carrera":        por_carrera,
+            "por_genero":         por_genero,
+            "por_edad":           por_edad,
+            "por_geografia":      por_geografia,
+            "retencion_cohorte":  retencion_cohorte,
         }
     }

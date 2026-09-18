@@ -10,6 +10,14 @@ class ConfigInstituto(models.Model):
     nombre         = models.CharField(max_length=200, default="Centro Universitario")
     color_primario = models.CharField(max_length=7, default="#053D4E",
                                       help_text="Color hexadecimal principal, ej: #053D4E")
+
+    # Datos de contacto institucional — reemplazan lo que antes estaba
+    # hardcodeado/ficticio en nosotros.html.
+    email_contacto = models.EmailField(max_length=254, blank=True, null=True)
+    telefono       = models.CharField(max_length=30, blank=True, null=True)
+    sitio_web      = models.CharField(max_length=200, blank=True, null=True)
+    direccion      = models.CharField(max_length=255, blank=True, null=True)
+
     creado         = models.DateTimeField(default=timezone.now)
     actualizado    = models.DateTimeField(default=timezone.now)
 

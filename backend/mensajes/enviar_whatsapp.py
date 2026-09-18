@@ -34,18 +34,18 @@ def formatear_numero_argentina(prefijo, telefono):
     return f"+549{prefijo}{telefono}"
 
 
-def enviar_whatsapp(numero_destino, cuerpo_mensaje):
+def enviar_whatsapp(prefijo, telefono, cuerpo_mensaje):
     """
     Envía el mensaje usando las credenciales de settings.py
     """
     try:
         client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        
+
         # Formatear número
-        numero_final = formatear_numero_argentina(numero_destino)
-        
+        numero_final = formatear_numero_argentina(prefijo, telefono)
+
         if not numero_final:
-            logger.warning(f"Número inválido para WP: {numero_destino}")
+            logger.warning("Número inválido para WhatsApp: prefijo=%s telefono=%s", prefijo, telefono)
             return False
 
         message = client.messages.create(
@@ -53,10 +53,13 @@ def enviar_whatsapp(numero_destino, cuerpo_mensaje):
             from_=f'whatsapp:{settings.TWILIO_WHATSAPP_NUMBER}',
             to=f'whatsapp:{numero_final}'
         )
-        
-        print(f"✅ WhatsApp enviado a {numero_final} SID: {message.sid}")
+
+        logger.info("WhatsApp enviado a %s SID: %s", numero_final, message.sid)
         return True
-        
+
     except Exception as e:
-        print(f"❌ Error Twilio enviando a {numero_destino}: {e}")
+        # Nunca usar print() con emojis acá: en consola Windows (cp1252) un
+        # UnicodeEncodeError tapaba el error real y tiraba abajo el request
+        # entero con un 500 en vez de solo marcar este envío como fallido.
+        logger.exception("Error Twilio enviando WhatsApp a prefijo=%s telefono=%s: %s", prefijo, telefono, e)
         return False

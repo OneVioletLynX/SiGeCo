@@ -2,6 +2,23 @@ from django.db import models
 from alumnos.models import Alumno
 from carreras.models import Carrera
 
+
+class PlantillaEmail(models.Model):
+    nombre = models.CharField(max_length=100, unique=True)
+    asunto = models.CharField(max_length=255)
+    cuerpo_html = models.TextField(
+        help_text="HTML con placeholders tipo {{ nombre }}, {{ apellido }}, {{ carrera }}, {{ monto_adeudado }}"
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'mensajes_plantilla'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+
 class Mensaje(models.Model):
     TIPO_ENVIO_CHOICES = [
         ('correo', 'Correo'),
@@ -10,7 +27,9 @@ class Mensaje(models.Model):
 
     ESTADO_ENVIO_CHOICES = [
         ('pendiente', 'Pendiente'),
+        ('procesando', 'Procesando'),
         ('enviado', 'Enviado'),
+        ('parcial', 'Enviado parcialmente'),
         ('fallido', 'Fallido'),
     ]
 
@@ -28,8 +47,25 @@ class Mensaje(models.Model):
     )
 
     # Relaciones con usuarios (solo guardamos IDs)
-    destino_deudores = models.JSONField(default=list, blank=True)   # lista de IDs de alumnos
+    destino_deudores = models.JSONField(default=list, blank=True)   # lista de IDs de alumnos seleccionados manualmente
     destino_carrera = models.JSONField(default=list, blank=True)    # lista de IDs de carreras
+
+    # Filtros adicionales de destinatarios (deudores, egresados, ingresantes, localidad)
+    filtros = models.JSONField(default=dict, blank=True)
+
+    plantilla = models.ForeignKey(
+        PlantillaEmail,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='mensajes'
+    )
+
+    # Snapshot de quién lo creó — el envío real (correo) se procesa en un hilo
+    # aparte o en el poller programado de apps.py, sin request disponible, así
+    # que no se puede leer request.user ahí para el log de resultado.
+    creado_por_id     = models.IntegerField(null=True, blank=True)
+    creado_por_nombre = models.CharField(max_length=200, blank=True)
 
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_modificacion = models.DateTimeField(auto_now=True)
@@ -41,23 +77,37 @@ class Mensaje(models.Model):
     def __str__(self):
         return self.titulo
 
-    # Método opcional para enviar correo si tipo_envio = 'correo'
-    def enviar_email(self):
-        if self.tipo_envio != 'correo':
-            return
 
-        from django.core.mail import send_mail
+class MensajeEnvio(models.Model):
+    ESTADO_CHOICES = [
+        ('pendiente', 'Pendiente'),
+        ('enviado', 'Enviado'),
+        ('fallido', 'Fallido'),
+    ]
 
-        # Ejemplo: emails vacíos por ahora, se debe implementar fetch de alumnos/carreras por ID
-        emails = []
+    mensaje = models.ForeignKey(
+        Mensaje,
+        on_delete=models.CASCADE,
+        related_name='envios'
+    )
+    alumno = models.ForeignKey(
+        Alumno,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='mensajes_envios'
+    )
+    email = models.EmailField()
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='pendiente')
+    error = models.TextField(null=True, blank=True)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    fecha_envio = models.DateTimeField(null=True, blank=True)
 
-        if emails:
-            send_mail(
-                subject=self.titulo,
-                message=self.descripcion,
-                from_email=None,
-                recipient_list=emails,
-                fail_silently=False
-            )
-            self.estado_envio = 'enviado'
-            self.save()
+    class Meta:
+        db_table = 'mensajes_envio'
+        indexes = [
+            models.Index(fields=['mensaje', 'estado']),
+        ]
+
+    def __str__(self):
+        return f"Mensaje #{self.mensaje_id} -> {self.email} ({self.estado})"

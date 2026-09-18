@@ -1,13 +1,10 @@
-from django.shortcuts import render, redirect
-from django.contrib import messages
-from django.views.decorators.csrf import csrf_exempt
-from django.http import JsonResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 import re
 
 from .models import ConfigInstituto
+from auditoria.models import registrar
 
 
 class EsAdmin(IsAuthenticated):
@@ -35,12 +32,20 @@ class ConfigAPI(APIView):
         return Response({
             "nombre":         config.nombre,
             "color_primario": config.color_primario,
+            "email_contacto": config.email_contacto,
+            "telefono":       config.telefono,
+            "sitio_web":      config.sitio_web,
+            "direccion":      config.direccion,
         })
 
     def put(self, request):
         config         = ConfigInstituto.get()
         nombre         = request.data.get("nombre", "").strip()
         color_primario = request.data.get("color_primario", "").strip()
+        email_contacto = (request.data.get("email_contacto") or "").strip() or None
+        telefono       = (request.data.get("telefono") or "").strip() or None
+        sitio_web      = (request.data.get("sitio_web") or "").strip() or None
+        direccion      = (request.data.get("direccion") or "").strip() or None
 
         if not nombre:
             return Response({"error": "El nombre no puede estar vacío."}, status=400)
@@ -49,34 +54,14 @@ class ConfigAPI(APIView):
 
         config.nombre         = nombre
         config.color_primario = color_primario
-        config.save(update_fields=["nombre", "color_primario"])
+        config.email_contacto = email_contacto
+        config.telefono       = telefono
+        config.sitio_web      = sitio_web
+        config.direccion      = direccion
+        config.save(update_fields=[
+            "nombre", "color_primario", "email_contacto", "telefono", "sitio_web", "direccion",
+        ])
+        # Antes esta escritura no quedaba en el log de auditoría — era la
+        # única del sistema que no se registraba.
+        registrar(request, 'MODIFICACION', 'config', "Configuración del instituto actualizada")
         return Response({"mensaje": "Configuración guardada correctamente."})
-
-
-# =====================================================
-# Panel de administración — editar config
-# =====================================================
-def config_panel(request):
-    if request.session.get("rol") != "ADMIN":
-        return redirect("usuarios:login")
-
-    config = ConfigInstituto.get()
-
-    if request.method == "POST":
-        nombre         = request.POST.get("nombre", "").strip()
-        color_primario = request.POST.get("color_primario", "").strip()
-
-        # Validar color hex
-        import re
-        if not re.match(r'^#[0-9A-Fa-f]{6}$', color_primario):
-            messages.error(request, "Color inválido. Debe ser un hexadecimal, ej: #053D4E")
-        elif not nombre:
-            messages.error(request, "El nombre no puede estar vacío.")
-        else:
-            config.nombre         = nombre
-            config.color_primario = color_primario
-            config.save(update_fields=["nombre", "color_primario"])
-            messages.success(request, "Configuración guardada correctamente.")
-            return redirect("config:panel")
-
-    return render(request, "config/panel.html", {"config": config})

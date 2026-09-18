@@ -4,7 +4,7 @@
 {% block title %}Estadísticas{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
 {% endblock %}
 
 {% block content %}
@@ -12,6 +12,16 @@
 
   <div class="form-header">
     <h1>Estadísticas</h1>
+    <div class="export-buttons">
+      <button type="button" class="btn-secundario" id="btnExportarCsv">
+        <span class="material-icons">table_view</span>
+        Exportar CSV
+      </button>
+      <button type="button" class="btn-secundario" id="btnExportarPdf">
+        <span class="material-icons">picture_as_pdf</span>
+        Exportar PDF
+      </button>
+    </div>
   </div>
 
   <!-- TABS PILL -->
@@ -35,36 +45,62 @@
   ============================ -->
   <div class="tab-content active" id="contabilidad">
 
-    <div class="kpi-grid">
+    <div class="filtro-rango-toolbar">
+      <div class="field-inline">
+        <label for="contFechaDesde">Desde</label>
+        <input type="date" id="contFechaDesde">
+      </div>
+      <div class="field-inline">
+        <label for="contFechaHasta">Hasta</label>
+        <input type="date" id="contFechaHasta">
+      </div>
+      <button type="button" class="btn-secundario" id="btnAplicarRango">
+        <span class="material-icons">filter_alt</span>
+        Aplicar rango
+      </button>
+      <button type="button" class="btn-secundario" id="btnResetRango">
+        <span class="material-icons">restart_alt</span>
+        Restablecer
+      </button>
+      <div class="field-inline">
+        <label for="contCarreraFiltro">Carrera</label>
+        <select id="contCarreraFiltro">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <span class="filtro-rango-hint">El rango de fechas afecta "Ingresos Mensuales" y "Demora en pagos". El filtro de carrera afecta "Ingresos Mensuales", "Top morosos" y "Proyección". Por defecto: desde marzo hasta hoy, todas las carreras.</span>
+    </div>
+
+    <div class="kpi-grid" id="kpiGridContabilidad">
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#dcfce7; color:#16a34a;">
+        <div class="kpi-icon kpi-icon-success">
           <span class="material-icons">payments</span>
         </div>
         <div class="kpi-info">
           <span class="kpi-value" id="ingresosMes">—</span>
-          <span class="kpi-label">Ingresos este mes</span>
+          <span class="kpi-label">Ingresos este mes <span class="kpi-delta" id="ingresosMesDelta"></span></span>
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#dcfce7; color:#16a34a;">
+        <div class="kpi-icon kpi-icon-success">
           <span class="material-icons">trending_up</span>
         </div>
         <div class="kpi-info">
           <span class="kpi-value" id="ingresosAnio">—</span>
-          <span class="kpi-label">Ingresos este año</span>
+          <span class="kpi-label">Ingresos este año <span class="kpi-delta" id="ingresosAnioDelta"></span></span>
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#e0f2fe; color:#0369a1;">
+        <div class="kpi-icon kpi-icon-info">
           <span class="material-icons">receipt_long</span>
         </div>
         <div class="kpi-info">
           <span class="kpi-value" id="cuotasCoPen">—</span>
-          <span class="kpi-label">Cuotas cobradas / estimadas</span>
+          <span class="kpi-label">Cuotas cobradas / esperadas</span>
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#fee2e2; color:#dc2626;">
+        <div class="kpi-icon kpi-icon-danger">
           <span class="material-icons">warning_amber</span>
         </div>
         <div class="kpi-info">
@@ -73,12 +109,30 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#ede9fe; color:#7c3aed;">
+        <div class="kpi-icon kpi-icon-accent">
           <span class="material-icons">check_circle</span>
         </div>
         <div class="kpi-info">
           <span class="kpi-value" id="alumnosAlDia">—</span>
           <span class="kpi-label">Alumnos al día</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon kpi-icon-info">
+          <span class="material-icons">confirmation_number</span>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" id="ticketPromedio">—</span>
+          <span class="kpi-label">Ticket promedio de cobro</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon kpi-icon-pink">
+          <span class="material-icons">query_stats</span>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" id="proyeccionIngresos">—</span>
+          <span class="kpi-label">Proyección resto del ciclo</span>
         </div>
       </div>
     </div>
@@ -87,11 +141,26 @@
       <span class="material-icons">bar_chart</span>
       Gráficos
     </div>
-    <div class="chart-grid-2">
+    <div class="chart-grid-2" id="chartGridContabilidad">
       <div id="chartIngresos"      class="chart"></div>
       <div id="chartMediosPago"    class="chart"></div>
       <div id="chartDeudaPromedio" class="chart"></div>
       <div id="chartDemoraPagos"   class="chart"></div>
+    </div>
+
+    <div class="seccion-subtitulo">
+      <span class="material-icons">warning_amber</span>
+      Top morosos
+    </div>
+    <div class="table-responsive">
+      <table class="tabla-morosos">
+        <thead>
+          <tr><th>Alumno</th><th>Carrera</th><th>Deuda estimada</th></tr>
+        </thead>
+        <tbody id="tablaTopMorosos">
+          <tr><td colspan="3">Cargando…</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
@@ -100,9 +169,9 @@
   ============================ -->
   <div class="tab-content" id="alumnos">
 
-    <div class="kpi-grid">
+    <div class="kpi-grid" id="kpiGridAlumnos">
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#dcfce7; color:#16a34a;">
+        <div class="kpi-icon kpi-icon-success">
           <span class="material-icons">group</span>
         </div>
         <div class="kpi-info">
@@ -111,7 +180,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#e0f2fe; color:#0369a1;">
+        <div class="kpi-icon kpi-icon-info">
           <span class="material-icons">school</span>
         </div>
         <div class="kpi-info">
@@ -120,7 +189,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#fef3c7; color:#d97706;">
+        <div class="kpi-icon kpi-icon-warning">
           <span class="material-icons">person_add</span>
         </div>
         <div class="kpi-info">
@@ -129,7 +198,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#ede9fe; color:#7c3aed;">
+        <div class="kpi-icon kpi-icon-accent">
           <span class="material-icons">autorenew</span>
         </div>
         <div class="kpi-info">
@@ -138,12 +207,39 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#fce7f3; color:#db2777;">
+        <div class="kpi-icon kpi-icon-pink">
           <span class="material-icons">schedule</span>
         </div>
         <div class="kpi-info">
           <span class="kpi-value" id="promPermanencia">—</span>
           <span class="kpi-label">Años de permanencia (prom.)</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon kpi-icon-danger">
+          <span class="material-icons">trending_down</span>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" id="tasaAbandono">—</span>
+          <span class="kpi-label">Tasa de abandono</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon kpi-icon-accent">
+          <span class="material-icons">layers</span>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" id="multiCarrera">—</span>
+          <span class="kpi-label">Cursan más de una carrera</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon kpi-icon-info">
+          <span class="material-icons">cake</span>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" id="edadPromedio">—</span>
+          <span class="kpi-label">Edad promedio</span>
         </div>
       </div>
     </div>
@@ -152,12 +248,13 @@
       <span class="material-icons">bar_chart</span>
       Gráficos
     </div>
-    <div class="chart-grid-2">
-      <div id="chartEgreIngre"  class="chart"></div>
-      <div id="chartPorCarrera" class="chart"></div>
-      <div id="chartGenero"     class="chart"></div>
-      <div id="chartEdad"       class="chart"></div>
-      <div id="chartGeografia"  class="chart"></div>
+    <div class="chart-grid-2" id="chartGridAlumnos">
+      <div id="chartEgreIngre"       class="chart"></div>
+      <div id="chartPorCarrera"      class="chart"></div>
+      <div id="chartGenero"          class="chart"></div>
+      <div id="chartEdad"            class="chart"></div>
+      <div id="chartGeografia"       class="chart"></div>
+      <div id="chartRetencionCohorte" class="chart"></div>
     </div>
   </div>
 
@@ -166,9 +263,9 @@
   ============================ -->
   <div class="tab-content" id="administrativo">
 
-    <div class="kpi-grid">
+    <div class="kpi-grid" id="kpiGridAdmin">
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#dcfce7; color:#16a34a;">
+        <div class="kpi-icon kpi-icon-success">
           <span class="material-icons">person_add</span>
         </div>
         <div class="kpi-info">
@@ -177,7 +274,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#fef3c7; color:#d97706;">
+        <div class="kpi-icon kpi-icon-warning">
           <span class="material-icons">edit</span>
         </div>
         <div class="kpi-info">
@@ -186,7 +283,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#fee2e2; color:#dc2626;">
+        <div class="kpi-icon kpi-icon-danger">
           <span class="material-icons">person_off</span>
         </div>
         <div class="kpi-info">
@@ -195,7 +292,7 @@
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background:#e0f2fe; color:#0369a1;">
+        <div class="kpi-icon kpi-icon-info">
           <span class="material-icons">payments</span>
         </div>
         <div class="kpi-info">
@@ -209,8 +306,12 @@
       <span class="material-icons">bar_chart</span>
       Gráficos
     </div>
-    <div class="chart-grid-2" style="grid-template-columns:1fr;">
+    <div class="chart-grid-2" style="grid-template-columns:1fr;" id="chartGridAdmin">
       <div id="chartAltasMensuales" class="chart" style="height:360px;"></div>
+    </div>
+    <div class="chart-grid-2" id="chartGridAdmin2">
+      <div id="chartActividadPorUsuario"  class="chart"></div>
+      <div id="chartActividadPorEntidad"  class="chart"></div>
     </div>
   </div>
 
@@ -219,6 +320,6 @@
 
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-<script src="{% static 'shared/js/estadisticas_tabs.js' %}"></script>
-<script src="{% static 'shared/js/estadisticas.js' %}"></script>
+<script src="{% static 'shared/js/estadisticas_tabs.js' %}?v=2"></script>
+<script src="{% static 'shared/js/estadisticas.js' %}?v=3"></script>
 {% endblock %}

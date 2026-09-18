@@ -13,12 +13,20 @@ const BASE_API =
 const API_BASE = `${BASE_API}/mensajes/api/`;
 const SEARCH_ALUMNOS = `${BASE_API}/api/alumnos/?search=`;
 const SEARCH_CARRERAS = `${BASE_API}/api/carreras/?search=`;
+const SEARCH_LOCALIDADES = `${BASE_API}/api/localidades/buscar/?search=`;
+const PREVIEW_DESTINATARIOS = `${API_BASE}preview-destinatarios/`;
+const PLANTILLAS_API = `${API_BASE}plantillas/`;
 
 function getCookie(name) {
     const v = document.cookie.split('; ').find(row => row.startsWith(name + '='));
     return v ? decodeURIComponent(v.split('=')[1]) : null;
 }
 const csrftoken = getCookie('csrftoken');
+
+// ==========================================
+// AUTH: usa getToken/logout/authFetch globales de shared/js/auth.js (cargado en base.html)
+// ==========================================
+if (!getToken()) { logout(); }
 
 function toDatetimeLocal(isoString) {
     if (!isoString) return '';
@@ -38,41 +46,7 @@ function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[m]);
 }
 
-// NOTIFICACIONES Y CONFIRMACIONES
-function showToast(msg, type = 'success') {
-    const container = document.getElementById('toast-container');
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.innerHTML = `<span>${msg}</span>`;
-    container.appendChild(toast);
-    setTimeout(() => toast.remove(), 3500);
-}
-
-function showConfirm(title, msg, onConfirm) {
-    const modal = document.getElementById('confirm-modal');
-    const titleEl = document.getElementById('confirm-title');
-    const msgEl = document.getElementById('confirm-msg');
-    const btnOk = document.getElementById('confirm-btn-ok');
-    const btnCancel = document.getElementById('confirm-btn-cancel');
-
-    titleEl.textContent = title;
-    msgEl.textContent = msg;
-    modal.style.display = 'flex';
-
-    const newBtnOk = btnOk.cloneNode(true);
-    btnOk.parentNode.replaceChild(newBtnOk, btnOk);
-    const newBtnCancel = btnCancel.cloneNode(true);
-    btnCancel.parentNode.replaceChild(newBtnCancel, btnCancel);
-
-    newBtnOk.addEventListener('click', () => {
-        modal.style.display = 'none';
-        if (onConfirm) onConfirm();
-    });
-
-    newBtnCancel.addEventListener('click', () => {
-        modal.style.display = 'none';
-    });
-}
+// NOTIFICACIONES Y CONFIRMACIONES: reusa showAlert/showConfirm globales de shared/js/script.js
 
 // ==========================================
 // LÓGICA WHATSAPP
@@ -105,12 +79,12 @@ function setMode(newMode) {
         if (newMode === 'edit') {
             btnEdit.classList.add('active-edit');
             body.classList.add('mode-edit');
-            showToast('Modo Edición: Toca un mensaje para editar', 'success');
+            showAlert('Modo Edición: Toca un mensaje para editar', 'success');
         }
         if (newMode === 'delete') {
             btnDel.classList.add('active-delete');
             body.classList.add('mode-delete');
-            showToast('Modo Eliminación: Toca para borrar', 'error');
+            showAlert('Modo Eliminación: Toca para borrar', 'error');
         }
     }
 }
@@ -132,8 +106,8 @@ function initAutocomplete(opts) {
         chipBox.innerHTML = '';
         selected.forEach((item, idx) => {
             const chip = document.createElement('div');
-            chip.className = 'chip';
-            chip.innerHTML = `${item.name} <button type="button" class="chip-remove">×</button>`;
+            chip.className = 'chip-removable';
+            chip.innerHTML = `${item.name} <button type="button" class="chip-removable-remove">×</button>`;
             chip.querySelector('button').onclick = () => { selected.splice(idx, 1); render(); };
             chipBox.appendChild(chip);
         });
@@ -145,7 +119,7 @@ function initAutocomplete(opts) {
         if (!q) { suggBox.style.display = 'none'; return; }
         timer = setTimeout(async () => {
             try {
-                const res = await fetch(opts.url + encodeURIComponent(q));
+                const res = await authFetch(opts.url + encodeURIComponent(q));
                 const data = await res.json();
                 const items = Array.isArray(data) ? data : (data.results || []);
                 suggBox.innerHTML = '';
@@ -187,6 +161,182 @@ const acCarreras = initAutocomplete({
     inputId: 'input-carreras', suggId: 'sugg-carreras', chipId: 'chips-carreras',
     url: SEARCH_CARRERAS, idField: 'id_carrera', formatName: i => i.descripcion
 });
+const acLocalidades = initAutocomplete({
+    inputId: 'input-localidades', suggId: 'sugg-localidades', chipId: 'chips-localidades',
+    url: SEARCH_LOCALIDADES, idField: 'id_loc', formatName: i => i.nombre
+});
+
+// ==========================================
+// FILTROS ADICIONALES DE DESTINATARIOS
+// ==========================================
+function getFiltrosAdicionales() {
+    const filtros = {};
+    if (document.getElementById('filtro-deudores').checked) filtros.solo_deudores = true;
+    if (document.getElementById('filtro-egresados').checked) filtros.solo_egresados = true;
+    const anio = document.getElementById('filtro-ingresante-anio').value;
+    if (anio) filtros.ingresante_anio = parseInt(anio, 10);
+    const localidades = acLocalidades.getIds();
+    if (localidades.length) filtros.localidades = localidades;
+    return filtros;
+}
+
+function resetFiltrosAdicionales() {
+    document.getElementById('filtro-deudores').checked = false;
+    document.getElementById('filtro-egresados').checked = false;
+    document.getElementById('filtro-ingresante-anio').value = '';
+    acLocalidades.clear();
+    document.getElementById('preview-destinatarios-box').style.display = 'none';
+    document.getElementById('preview-destinatarios-body').innerHTML = '';
+}
+
+document.getElementById('btn-preview-destinatarios').addEventListener('click', async () => {
+    const box = document.getElementById('preview-destinatarios-box');
+    const resumenEl = document.getElementById('preview-destinatarios-resumen');
+    const bodyEl = document.getElementById('preview-destinatarios-body');
+    box.style.display = 'block';
+    resumenEl.textContent = 'Consultando...';
+    bodyEl.innerHTML = '';
+
+    const canal = selectTipo.disabled ? 'correo' : selectTipo.value;
+    const contactoLabel = canal === 'whatsapp' ? 'Teléfono' : 'Email';
+    document.getElementById('preview-destinatarios-contacto-header').textContent = contactoLabel;
+
+    const params = new URLSearchParams();
+    acAlumnos.getIds().forEach(id => params.append('alumno', id));
+    acCarreras.getIds().forEach(id => params.append('carrera', id));
+    const filtros = getFiltrosAdicionales();
+    if (filtros.solo_deudores) params.set('solo_deudores', 'true');
+    if (filtros.solo_egresados) params.set('solo_egresados', 'true');
+    if (filtros.ingresante_anio) params.set('ingresante_anio', filtros.ingresante_anio);
+    (filtros.localidades || []).forEach(id => params.append('localidad', id));
+    params.set('canal', canal);
+
+    try {
+        const res = await authFetch(`${PREVIEW_DESTINATARIOS}?${params.toString()}`);
+        const data = await res.json();
+
+        let resumen = `<strong>${data.total}</strong> destinatario(s) coinciden con los filtros.`;
+        if (data.sin_email > 0) resumen += ` <span class="warn">⚠ ${data.sin_email} sin ${contactoLabel.toLowerCase()} registrado.</span>`;
+        if (typeof data.cupo_restante_hoy === 'number' && data.total > data.cupo_restante_hoy) {
+            resumen += ` <span class="warn">⚠ Cupo diario de correos: quedan ${data.cupo_restante_hoy} hoy — el resto se enviará automáticamente mañana.</span>`;
+        }
+        resumenEl.innerHTML = resumen;
+
+        if (!data.muestra.length) {
+            bodyEl.innerHTML = '<tr><td colspan="2" style="text-align:center; color:var(--text-muted);">Sin destinatarios</td></tr>';
+        } else {
+            bodyEl.innerHTML = data.muestra.map(a => {
+                const contacto = canal === 'whatsapp' ? a.telefono : a.email;
+                return `
+        <tr>
+          <td>${escapeHtml(`${a.apellido}, ${a.nombre}`)}</td>
+          <td>${contacto ? escapeHtml(String(contacto)) : `<span class="sin-email">Sin ${contactoLabel.toLowerCase()}</span>`}</td>
+        </tr>
+      `;
+            }).join('') + (data.total > data.muestra.length
+                ? `<tr><td colspan="2" style="text-align:center; color:var(--text-muted);">y ${data.total - data.muestra.length} más…</td></tr>`
+                : '');
+        }
+    } catch (e) {
+        resumenEl.textContent = 'No se pudo obtener la vista previa.';
+    }
+});
+
+// ==========================================
+// PLANTILLAS DE EMAIL
+// ==========================================
+const plantillaSelect = document.getElementById('plantilla_select');
+let plantillasCache = [];
+
+async function cargarPlantillas() {
+    try {
+        const res = await authFetch(PLANTILLAS_API);
+        plantillasCache = await res.json();
+        const valorPrevio = plantillaSelect.value;
+        plantillaSelect.innerHTML = '<option value="">Sin plantilla (texto plano)</option>' +
+            plantillasCache.map(p => `<option value="${p.id}">${escapeHtml(p.nombre)}</option>`).join('');
+        if (valorPrevio && plantillasCache.some(p => String(p.id) === valorPrevio)) plantillaSelect.value = valorPrevio;
+    } catch (e) { console.error(e); }
+}
+cargarPlantillas();
+
+function abrirGestionPlantillas() {
+    renderListaPlantillas();
+    document.getElementById('plantillas-modal').style.display = 'flex';
+}
+function closePlantillasModal() { document.getElementById('plantillas-modal').style.display = 'none'; }
+
+function renderListaPlantillas() {
+    const body = document.getElementById('plantillas-lista-body');
+    if (!plantillasCache.length) {
+        body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">No hay plantillas creadas todavía.</td></tr>';
+        return;
+    }
+    body.innerHTML = plantillasCache.map(p => `
+    <tr>
+      <td>${escapeHtml(p.nombre)}</td>
+      <td><div style="max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.asunto)}</div></td>
+      <td>
+        <button type="button" class="btn-wa-inline" title="Editar" onclick="editarPlantilla(${p.id})"><span class="material-icons">edit</span></button>
+        <button type="button" class="btn-wa-inline" title="Eliminar" onclick="eliminarPlantilla(${p.id})" style="border-color:var(--color-danger); color:var(--color-danger); background:var(--color-danger-light);"><span class="material-icons">delete</span></button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function editarPlantilla(id) {
+    const p = plantillasCache.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('plantilla-edit-id').value = p.id;
+    document.getElementById('plantilla-nombre').value = p.nombre;
+    document.getElementById('plantilla-asunto').value = p.asunto;
+    document.getElementById('plantilla-cuerpo').value = p.cuerpo_html;
+    document.getElementById('btn-plantilla-guardar').textContent = 'Guardar cambios';
+    document.getElementById('btn-plantilla-cancelar-edicion').style.display = 'inline-flex';
+}
+
+function cancelarEdicionPlantilla() {
+    document.getElementById('plantilla-form').reset();
+    document.getElementById('plantilla-edit-id').value = '';
+    document.getElementById('btn-plantilla-guardar').textContent = 'Crear plantilla';
+    document.getElementById('btn-plantilla-cancelar-edicion').style.display = 'none';
+}
+
+async function eliminarPlantilla(id) {
+    const ok = await showConfirm('¿Seguro que deseas eliminar esta plantilla?', 'Eliminar Plantilla');
+    if (!ok) return;
+    await authFetch(`${PLANTILLAS_API}${id}/`, { method: 'DELETE' });
+    showAlert('Plantilla eliminada correctamente');
+    await cargarPlantillas();
+    renderListaPlantillas();
+}
+
+document.getElementById('plantilla-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('plantilla-edit-id').value;
+    const payload = {
+        nombre: document.getElementById('plantilla-nombre').value,
+        asunto: document.getElementById('plantilla-asunto').value,
+        cuerpo_html: document.getElementById('plantilla-cuerpo').value,
+    };
+    const url = id ? `${PLANTILLAS_API}${id}/` : PLANTILLAS_API;
+    const method = id ? 'PUT' : 'POST';
+
+    try {
+        const res = await authFetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+            body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error('Error al guardar la plantilla');
+        showAlert(id ? 'Plantilla actualizada' : 'Plantilla creada', 'success');
+        cancelarEdicionPlantilla();
+        await cargarPlantillas();
+        renderListaPlantillas();
+    } catch (err) {
+        showAlert(err.message, 'error');
+    }
+});
 
 // ==========================================
 // CRUD & FORMULARIO
@@ -214,8 +364,8 @@ selectTipo.addEventListener('change', (e) => {
     const val = e.target.value;
 
     // Reset de estilos de validación
-    inputTitulo.classList.remove('is-invalid');
-    inputFecha.classList.remove('is-invalid');
+    inputTitulo.classList.remove('has-error');
+    inputFecha.classList.remove('has-error');
 
     if (val === 'whatsapp') {
         // WhatsApp: Ocultar todo
@@ -249,11 +399,13 @@ function setupForm(scheduled, editData = null) {
 
     // Limpiar validaciones visuales previas
     const inputs = form.querySelectorAll('input, textarea, select');
-    inputs.forEach(i => i.classList.remove('is-invalid'));
+    inputs.forEach(i => i.classList.remove('has-error'));
 
     if (!editData) {
         form.reset();
         acAlumnos.clear(); acCarreras.clear();
+        resetFiltrosAdicionales();
+        plantillaSelect.value = '';
         delete form.dataset.editId;
         document.getElementById('main-modal-title').textContent = 'Nuevo Mensaje';
     } else {
@@ -264,6 +416,16 @@ function setupForm(scheduled, editData = null) {
         const als = (editData.destino_deudores_info || []).map(d => ({ id: d.id_alumno, name: `${d.apellido}, ${d.nombre}` }));
         const crs = (editData.destino_carrera_info || []).map(c => ({ id: c.id_carrera, name: c.descripcion }));
         acAlumnos.set(als); acCarreras.set(crs);
+
+        resetFiltrosAdicionales();
+        const filtros = editData.filtros || {};
+        document.getElementById('filtro-deudores').checked = !!filtros.solo_deudores;
+        document.getElementById('filtro-egresados').checked = !!filtros.solo_egresados;
+        document.getElementById('filtro-ingresante-anio').value = filtros.ingresante_anio || '';
+        if (filtros.localidades && filtros.localidades.length) {
+            acLocalidades.set(filtros.localidades.map(id => ({ id, name: `Localidad #${id}` })));
+        }
+        plantillaSelect.value = editData.plantilla || '';
     }
 
     if (scheduled) {
@@ -309,22 +471,22 @@ form.addEventListener('submit', async (e) => {
 
     // Validar Título solo si es Correo
     if (tipoFinal === 'correo' && !inputTitulo.value.trim()) {
-        inputTitulo.classList.add('is-invalid');
+        inputTitulo.classList.add('has-error');
         isValid = false;
     } else {
-        inputTitulo.classList.remove('is-invalid');
+        inputTitulo.classList.remove('has-error');
     }
 
     // Validar Descripción siempre
     if (!inputDesc.value.trim()) {
-        inputDesc.classList.add('is-invalid');
+        inputDesc.classList.add('has-error');
         isValid = false;
     } else {
-        inputDesc.classList.remove('is-invalid');
+        inputDesc.classList.remove('has-error');
     }
 
     if (!isValid) {
-        showToast('Por favor completa los campos marcados en rojo', 'error');
+        showAlert('Por favor completa los campos marcados en rojo', 'error');
         return;
     }
 
@@ -343,7 +505,9 @@ form.addEventListener('submit', async (e) => {
         en_programado: isScheduled,
         estado_envio: isScheduled ? 'pendiente' : 'enviado',
         destino_deudores: acAlumnos.getIds(),
-        destino_carrera: acCarreras.getIds()
+        destino_carrera: acCarreras.getIds(),
+        filtros: (tipoFinal === 'correo') ? getFiltrosAdicionales() : {},
+        plantilla: (tipoFinal === 'correo' && plantillaSelect.value) ? parseInt(plantillaSelect.value, 10) : null
     };
 
     const editId = form.dataset.editId;
@@ -351,7 +515,7 @@ form.addEventListener('submit', async (e) => {
     const method = editId ? 'PUT' : 'POST';
 
     try {
-        const res = await fetch(url, {
+        const res = await authFetch(url, {
             method: method,
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
             body: JSON.stringify(payload)
@@ -360,7 +524,7 @@ form.addEventListener('submit', async (e) => {
         if (!res.ok) throw new Error('Error al guardar');
         const data = await res.json();
 
-        showToast(editId ? 'Actualizado correctamente' : 'Creado con éxito');
+        showAlert(editId ? 'Actualizado correctamente' : 'Creado con éxito');
         closeMainModal();
         loadData(appState.page);
 
@@ -376,7 +540,7 @@ form.addEventListener('submit', async (e) => {
         }
 
     } catch (err) {
-        showToast(err.message, 'error');
+        showAlert(err.message, 'error');
     } finally {
         btnSave.disabled = false;
         btnSave.textContent = 'Guardar Mensaje';
@@ -390,14 +554,14 @@ const tbody = document.getElementById('mensajes-body');
 let cacheData = {};
 
 async function loadData(page = 1) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#999;">Cargando...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#999;">Cargando...</td></tr>';
     try {
         const url = new URL(API_BASE, window.location.origin);
         if (appState.filter) url.searchParams.set('tipo_envio', appState.filter);
         if (appState.search) url.searchParams.set('search', appState.search);
         url.searchParams.set('page', page);
 
-        const res = await fetch(url);
+        const res = await authFetch(url);
         const data = await res.json();
         renderTable(data.results || []);
 
@@ -431,31 +595,43 @@ function renderTable(rows) {
                 if (row.tipo_envio === 'whatsapp') {
                     const msgSafe = (row.descripcion || '').replace(/'/g, "\\'");
                     btn = `<button class="btn-wa-inline" onclick="event.stopPropagation(); abrirWhatsApp('${d.telefono}', '${msgSafe}')" title="Enviar ahora">
-            <svg class="icon" style="width:14px; height:14px;" fill="currentColor" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            <span class="material-icons">send</span>
           </button>`;
                 }
-                // Flex container para el nombre y el botón
-                return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                return `<div class="alumno-cell-row">
             <span>${name}</span>
             ${btn}
         </div>`;
             }).join('');
+            if (alumnosHtml) alumnosHtml = `<div class="alumnos-cell-list">${alumnosHtml}</div>`;
         }
 
         const carreras = (row.destino_carrera_info || []).map(c => c.descripcion).join(', ');
 
+        let enviosHtml = '<span style="color:var(--text-muted);">—</span>';
+        if (row.envios_resumen) {
+            const r = row.envios_resumen;
+            enviosHtml = `<button type="button" class="btn-link-envios" title="Ver detalle de envíos" onclick="event.stopPropagation(); verDetalleEnvios(${row.id})">${r.enviados}/${r.total}</button>`;
+            if (r.fallidos > 0) {
+                enviosHtml += ` <button class="btn-wa-inline" title="Reenviar ${r.fallidos} fallido(s)" onclick="event.stopPropagation(); reenviarFallidos(${row.id})">
+          <span class="material-icons">refresh</span>
+        </button>`;
+            }
+        }
+
         tr.innerHTML = `
-      <td><span style="color:var(--text-secondary); font-weight:600;">#${row.id}</span></td>
+      <td><span style="color:var(--text-muted); font-weight:600;">#${row.id}</span></td>
       <td>${escapeHtml(row.titulo)}</td>
       <td><div style="max-width:250px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(row.descripcion)}</div></td>
       <td>${badge}</td>
       <td>${formatDate(row.fecha_envio)}</td>
-      <td style="min-width:200px;">${alumnosHtml}</td>
+      <td>${alumnosHtml}</td>
       <td>${escapeHtml(carreras)}</td>
+      <td>${enviosHtml}</td>
     `;
 
         tr.addEventListener('click', (e) => {
-            if (e.target.closest('.btn-wa-inline')) return;
+            if (e.target.closest('.btn-wa-inline') || e.target.closest('.btn-link-envios')) return;
             const item = cacheData[row.id];
             if (appState.mode === 'edit') {
                 isScheduled = item.en_programado;
@@ -475,14 +651,59 @@ document.getElementById('btn-refresh').addEventListener('click', () => loadData(
 document.getElementById('btn-prev').addEventListener('click', () => { if (appState.page > 1) loadData(appState.page - 1) });
 document.getElementById('btn-next').addEventListener('click', () => loadData(appState.page + 1));
 
+// Reenviar fallidos
+async function reenviarFallidos(id) {
+    try {
+        const res = await authFetch(`${API_BASE}${id}/reenviar-fallidos/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
+        const data = await res.json();
+        showAlert(`Reenviando a ${data.reenviados} destinatario(s)...`);
+        setTimeout(() => loadData(appState.page), 2000);
+    } catch (e) {
+        showAlert('No se pudo reenviar', 'error');
+    }
+}
+
+// Detalle de envíos (quién falló y por qué)
+function closeEnviosModal() { document.getElementById('envios-modal').style.display = 'none'; }
+
+async function verDetalleEnvios(id) {
+    const body = document.getElementById('envios-detalle-body');
+    body.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Cargando...</td></tr>';
+    document.getElementById('envios-modal').style.display = 'flex';
+
+    try {
+        const res = await authFetch(`${API_BASE}${id}/envios/`);
+        const envios = await res.json();
+        if (!envios.length) {
+            body.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Sin envíos registrados.</td></tr>';
+            return;
+        }
+        const badgeEstado = {
+            enviado: '<span class="badge" style="background:var(--color-success-light); color:var(--color-success-dark);">Enviado</span>',
+            fallido: '<span class="badge" style="background:var(--color-danger-light); color:var(--color-danger);">Fallido</span>',
+            pendiente: '<span class="badge" style="background:var(--color-warning-light); color:var(--color-warning);">Pendiente</span>',
+        };
+        body.innerHTML = envios.map(e => `
+      <tr>
+        <td>${escapeHtml(e.alumno_nombre || '—')}</td>
+        <td>${escapeHtml(e.email)}</td>
+        <td>${badgeEstado[e.estado] || e.estado}</td>
+        <td style="max-width:220px; white-space:normal; font-size:0.8rem; color:var(--text-muted);">${e.error ? escapeHtml(e.error) : ''}</td>
+      </tr>
+    `).join('');
+    } catch (e) {
+        body.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--color-danger);">No se pudo cargar el detalle.</td></tr>';
+    }
+}
+
 // Delete logic
-function deleteItem(id) {
-    showConfirm('Eliminar Mensaje', '¿Seguro que deseas eliminar este mensaje?', async () => {
-        await fetch(`${API_BASE}${id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
-        showToast('Eliminado correctamente');
-        loadData(appState.page);
-        setMode('normal');
-    });
+async function deleteItem(id) {
+    const ok = await showConfirm('¿Seguro que deseas eliminar este mensaje?', 'Eliminar Mensaje');
+    if (!ok) return;
+    await authFetch(`${API_BASE}${id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
+    showAlert('Eliminado correctamente');
+    loadData(appState.page);
+    setMode('normal');
 }
 
 loadData(1);
