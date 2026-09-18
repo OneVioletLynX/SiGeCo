@@ -7,7 +7,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const selAnio        = document.getElementById("filtroAnio");
   const btnCargar      = document.getElementById("btn-cargar");
   const btnPdf         = document.getElementById("btn-pdf");
+  const btnCsv         = document.getElementById("btn-csv");
   const msgCargando    = document.getElementById("msg-cargando");
+
+  let ultimaData = null;
 
   const secGeneral     = document.getElementById("seccion-general");
   const secCarrera     = document.getElementById("seccion-carrera");
@@ -84,6 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (!res || !res.ok) return;
     const data = await res.json();
+    ultimaData = data;
 
     // Sección 1 — general
     document.getElementById("badge-total").textContent = `Total: ${data.total_general} alumnos`;
@@ -113,19 +117,94 @@ document.addEventListener("DOMContentLoaded", () => {
   // ===========================
   // GENERAR PDF
   // ===========================
-  btnPdf.addEventListener("click", () => {
+  btnPdf.addEventListener("click", async () => {
+    // No se puede usar window.open() acá: el endpoint exige JWT vía header
+    // Authorization, que una navegación de navegador no puede mandar. Se pide
+    // como blob con authFetch (mismo patrón que "Exportar CSV" en Estadísticas)
+    // y se dispara la descarga a mano.
     const carreraId = selCarrera.value || "";
     const anio      = selAnio.value   || "";
     let url = `${API}/api/generar_pdf_demografico/?`;
     if (carreraId) url += `carrera=${carreraId}&`;
     if (anio)      url += `anio=${anio}&`;
-    window.open(url, "_self");
+
+    const textoOriginal = btnPdf.innerHTML;
+    btnPdf.disabled = true;
+    btnPdf.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
+    try {
+        const resp = await authFetch(url);
+        if (!resp || !resp.ok) {
+            showAlert("No se pudo generar el PDF.", "error");
+            return;
+        }
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = 'reporte_demografico.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+    } finally {
+        btnPdf.disabled = false;
+        btnPdf.innerHTML = textoOriginal;
+    }
+  });
+
+  // ===========================
+  // EXPORTAR CSV
+  // ===========================
+  function filaCsv(arr) {
+    return arr.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';');
+  }
+
+  btnCsv.addEventListener("click", () => {
+    if (!ultimaData) {
+      showAlert("Todavía no hay datos cargados para exportar.", "error");
+      return;
+    }
+    const grupos = [];
+
+    const general = [['Localidad', 'Provincia', 'Alumnos', '%']];
+    (ultimaData.general || []).forEach(r => general.push([r.localidad, r.provincia, r.cantidad,
+      ultimaData.total_general ? (r.cantidad / ultimaData.total_general * 100).toFixed(1) : '']));
+    grupos.push(general);
+
+    if (ultimaData.carrera_nombre && ultimaData.por_carrera && ultimaData.por_carrera.length) {
+      const porCarrera = [[`Localidad (${ultimaData.carrera_nombre})`, 'Provincia', 'Alumnos']];
+      ultimaData.por_carrera.forEach(r => porCarrera.push([r.localidad, r.provincia, r.cantidad]));
+      grupos.push(porCarrera);
+    }
+
+    const ingresantes = [['Localidad (ingresantes)', 'Provincia', 'Ingresantes']];
+    (ultimaData.ingresantes || []).forEach(r => ingresantes.push([r.localidad, r.provincia, r.cantidad]));
+    grupos.push(ingresantes);
+
+    // ";" porque Excel en configuración regional es-AR/es-ES usa la coma como
+    // separador decimal y por lo tanto espera ";" como separador de columnas.
+    // El BOM le indica a Excel que el archivo es UTF-8 (si no, asume ANSI y
+    // los acentos se rompen). No combinar con la directiva "sep=": en varias
+    // versiones de Excel esa directiva hace que ignore el BOM y lea en ANSI.
+    const texto = grupos.map(filas => filas.map(filaCsv).join('\n')).join('\n\n');
+    const blob = new Blob(['﻿' + texto], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'reporte_demografico.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   });
 
   // ===========================
   // EVENTOS
   // ===========================
   btnCargar.addEventListener("click", cargarDatos);
+  // Auto-actualiza al cambiar carrera o año, sin tener que apretar "Cargar".
+  selCarrera.addEventListener("change", cargarDatos);
+  selAnio.addEventListener("change", cargarDatos);
 
   // ===========================
   // INICIO

@@ -41,12 +41,21 @@ def demografico_data(carrera_id=None, anio=None):
             params=[carrera_id],
         )
 
-    # Sección 3 — ingresantes (estado_id=5), con filtro opcional de año
-    where_ingresantes = "cc2.id_estado_id = 5"
-    params_ingresantes = []
+    # Sección 3 — ingresantes, con filtro opcional de año.
+    # "Ingresante" se define acá por `anio_ingreso` (igual que en el dashboard de
+    # Estadísticas desde la Sesión 3), NO por el estado manual `id_estado_id=5`
+    # que se usaba antes: ese estado casi nunca se carga a mano (24 de 1397
+    # cursadas en este entorno), así que filtrar por año de ingreso daba
+    # resultados casi vacíos aunque hubiera muchos ingresantes reales ese año —
+    # mismo concepto, dos definiciones distintas según la pantalla. Sin filtro
+    # de año, se toma como "ingresante" a cualquier alumno que sea el año de
+    # ingreso más reciente del sistema (para no listar el historial completo).
     if anio:
-        where_ingresantes += " AND cc2.anio_ingreso = %s"
-        params_ingresantes.append(anio)
+        where_ingresantes = "cc2.anio_ingreso = %s"
+        params_ingresantes = [anio]
+    else:
+        where_ingresantes = "cc2.anio_ingreso = (SELECT MAX(anio_ingreso) FROM carreras_cursadas)"
+        params_ingresantes = []
 
     ingresantes = _fetch_localidad(
         extra_join="JOIN carreras_cursadas cc2 ON a.id_alumno = cc2.alumno_id",

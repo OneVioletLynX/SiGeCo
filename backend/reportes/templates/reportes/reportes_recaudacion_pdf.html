@@ -1,0 +1,190 @@
+{% load static %}
+{% load humanize %}
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>{{ titulo_reporte }}</title>
+
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 1.5cm;
+        }
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 10pt;
+            color: #222;
+            margin-bottom: 80px;
+            margin-top: 10px;
+        }
+        .header-img { margin-bottom: 18px; }
+        .footer-fixed {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            text-align: center;
+        }
+        h1 {
+            font-size: 16pt;
+            margin: 0 0 4px;
+            border-bottom: 2px solid #053D4E;
+            padding-bottom: 5px;
+            color: #053D4E;
+        }
+        .meta {
+            font-size: 9pt;
+            color: #666;
+            margin-bottom: 18px;
+        }
+        h2 {
+            font-size: 11pt;
+            font-weight: bold;
+            color: #053D4E;
+            margin: 20px 0 6px;
+            border-left: 4px solid #053D4E;
+            padding-left: 8px;
+        }
+        .kpi-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 6px;
+        }
+        .kpi-table td {
+            border: 1px solid #ddd;
+            padding: 6px 8px;
+            font-size: 9.5pt;
+        }
+        .kpi-table td:first-child {
+            font-weight: bold;
+            width: 260px;
+            background: #f5f8fa;
+        }
+        .report-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 6px;
+            font-size: 9.5pt;
+        }
+        .report-table th {
+            background: #053D4E;
+            color: #fff;
+            padding: 5px 7px;
+            text-align: left;
+            font-weight: bold;
+        }
+        .report-table td {
+            border: 1px solid #ddd;
+            padding: 4px 7px;
+        }
+        .report-table tr:nth-child(even) td { background: #f5f8fa; }
+        .report-table td.num { text-align: right; }
+        .sin-datos { color: #888; font-style: italic; font-size: 9pt; margin: 4px 0 12px; }
+    </style>
+</head>
+
+<body>
+
+    <div class="header-img" style="width: 100%; text-align: center;">
+        <img src="{{ header_url }}" style="width: 100%; max-height: 120px;">
+    </div>
+
+    <h1>{{ titulo_reporte }}</h1>
+
+    <div class="meta">
+        Período: {{ fecha_desde }} al {{ fecha_hasta }} — Fecha de emisión: {{ fecha_generacion }}
+    </div>
+
+    <table class="kpi-table">
+        <tr>
+            <td>Total recaudado</td>
+            <td>${{ kpis.total_recaudado|floatformat:2|intcomma }}</td>
+        </tr>
+        <tr>
+            <td>Cantidad de pagos</td>
+            <td>{{ kpis.cantidad_pagos }}</td>
+        </tr>
+        <tr>
+            <td>Ticket promedio</td>
+            <td>${{ kpis.ticket_promedio|floatformat:2|intcomma }}</td>
+        </tr>
+    </table>
+
+    <h2>Por método de pago</h2>
+    {% if por_metodo %}
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th>Método</th>
+                <th class="num">Cantidad</th>
+                <th class="num">Monto</th>
+                <th class="num">%</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for fila in por_metodo %}
+            <tr>
+                <td>{{ fila.metodo }}</td>
+                <td class="num">{{ fila.cantidad }}</td>
+                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+                <td class="num">{{ fila.pct }}%</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="sin-datos">Sin pagos en el período.</p>
+    {% endif %}
+
+    <h2>Por carrera</h2>
+    {% if por_carrera %}
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th>Carrera</th>
+                <th class="num">Monto</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for fila in por_carrera %}
+            <tr>
+                <td>{{ fila.carrera }}</td>
+                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="sin-datos">Sin datos en el período.</p>
+    {% endif %}
+
+    <h2>Por concepto</h2>
+    {% if por_concepto %}
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th>Concepto</th>
+                <th class="num">Monto</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for fila in por_concepto %}
+            <tr>
+                <td>{{ fila.concepto }}</td>
+                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="sin-datos">Sin datos en el período.</p>
+    {% endif %}
+
+    <div class="footer-fixed">
+        <img src="{{ footer_url }}" style="width: 100%; max-height: 80px;">
+    </div>
+
+</body>
+
+</html>

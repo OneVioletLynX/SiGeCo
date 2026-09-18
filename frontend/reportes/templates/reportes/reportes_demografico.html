@@ -4,7 +4,8 @@
 {% block title %}Reporte Demográfico{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/reportes_pdf.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'shared/css/reportes_pdf.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -16,25 +17,27 @@
   </div>
 
   <!-- Filtros -->
-  <div class="filter-container" style="justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
-    <div class="filter-container" style="margin-bottom:0; flex-wrap:wrap; gap:0.75rem;">
-      <div>
-        <label for="filtroCarrera">Carrera</label>
-        <select id="filtroCarrera" class="form-select">
-          <option value="">Todas</option>
-        </select>
-      </div>
-      <div>
-        <label for="filtroAnio">Año de ingreso (ingresantes)</label>
-        <select id="filtroAnio" class="form-select">
-          <option value="">Todos los años</option>
-        </select>
-      </div>
+  <div class="filtro-rango-toolbar">
+    <div class="field-inline">
+      <label for="filtroCarrera">Carrera</label>
+      <select id="filtroCarrera">
+        <option value="">Todas</option>
+      </select>
     </div>
-    <div style="display:flex; gap:0.6rem; align-self:flex-end;">
+    <div class="field-inline">
+      <label for="filtroAnio">Año de ingreso (ingresantes)</label>
+      <select id="filtroAnio">
+        <option value="">Todos los años</option>
+      </select>
+    </div>
+    <div class="toolbar-acciones">
       <button id="btn-cargar" class="btn-secundario">
         <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">refresh</span>
         Cargar
+      </button>
+      <button id="btn-csv" class="btn-secundario">
+        <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">table_view</span>
+        Exportar CSV
       </button>
       <button id="btn-pdf" class="button-predeterminado">
         <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">picture_as_pdf</span>
@@ -117,5 +120,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/reportes_demografico.js' %}?v=1" defer></script>
+<script src="{% static 'shared/js/reportes_demografico.js' %}?v=3" defer></script>
 {% endblock %}

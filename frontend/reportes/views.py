@@ -14,3 +14,6 @@ def dashboard_estadisticas(request):
 
 def reportes_demografico(request):
     return render(request, 'reportes/reportes_demografico.html')
+
+def reportes_recaudacion(request):
+    return render(request, 'reportes/reportes_recaudacion.html')

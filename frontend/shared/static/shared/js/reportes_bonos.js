@@ -39,6 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     filtroCarrera.addEventListener("change", () => {
         btnCargar.disabled = !filtroCarrera.value;
+        if (filtroCarrera.value) cargarMatriz();
     });
 
     // ── Mostrar mensaje ──
@@ -139,4 +140,116 @@ document.addEventListener("DOMContentLoaded", () => {
     // ── Inicio ──
     setMensaje("Seleccioná una carrera y un año para ver los datos.");
     cargarCarreras();
+
+    // ==========================================
+    // TABS (Matriz de pagos / Resumen por carrera)
+    // ==========================================
+    const tabs = document.querySelectorAll(".tab-btn");
+    const contents = document.querySelectorAll(".tab-content");
+    let resumenCargadoUnaVez = false;
+
+    tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            tabs.forEach(t => t.classList.remove("active"));
+            tab.classList.add("active");
+            contents.forEach(c => c.classList.remove("active"));
+            const target = document.getElementById(tab.dataset.tab);
+            if (target) target.classList.add("active");
+
+            if (tab.dataset.tab === "tabResumen" && !resumenCargadoUnaVez) {
+                resumenCargadoUnaVez = true;
+                cargarResumen();
+            }
+        });
+    });
+
+    // ==========================================
+    // RESUMEN POR CARRERA (bonos_por_carrera_data)
+    // ==========================================
+    const resFechaDesde   = document.getElementById("resFechaDesde");
+    const resFechaHasta   = document.getElementById("resFechaHasta");
+    const btnCargarResumen = document.getElementById("btnCargarResumen");
+    const btnPdfResumen    = document.getElementById("btnPdfResumen");
+    const resumenBody      = document.getElementById("resumenBody");
+
+    function fmtMoneda(n) {
+        return `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function urlResumen(base) {
+        const url = new URL(`${API}${base}`);
+        if (resFechaDesde.value) url.searchParams.set('fecha_desde', resFechaDesde.value);
+        if (resFechaHasta.value) url.searchParams.set('fecha_hasta', resFechaHasta.value);
+        return url;
+    }
+
+    async function cargarResumen() {
+        resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>`;
+        const resp = await authFetch(urlResumen('/api/preview_bonos/').toString());
+        if (!resp || !resp.ok) {
+            resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">No se pudieron cargar los datos.</td></tr>`;
+            return;
+        }
+        const data = await resp.json();
+        if (!data || !data.length) {
+            resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Sin datos para el período seleccionado.</td></tr>`;
+            return;
+        }
+        resumenBody.innerHTML = data.map(fila => `
+            <tr>
+                <td>${fila.carrera}</td>
+                <td style="text-align:right;">${fila.bonos_cobrados}</td>
+                <td style="text-align:right;">${fmtMoneda(fila.monto_bonos_total)}</td>
+                <td style="text-align:right;">${fmtMoneda(fila.vencidos)}</td>
+                <td style="text-align:right;">${fmtMoneda(fila.inscripciones)}</td>
+                <td style="text-align:right; font-weight:700; color:var(--color-primary);">${fmtMoneda(fila.total_cobrado)}</td>
+            </tr>
+        `).join("");
+    }
+
+    function rangoValido() {
+        if (resFechaDesde.value && resFechaHasta.value && resFechaDesde.value > resFechaHasta.value) {
+            showAlert('"Desde" no puede ser posterior a "Hasta".', 'error');
+            return false;
+        }
+        return true;
+    }
+
+    btnCargarResumen.addEventListener("click", () => { if (rangoValido()) cargarResumen(); });
+
+    // Auto-actualiza al cambiar cualquiera de las fechas (sin tener que
+    // apretar "Cargar") — silencioso si el rango quedó invertido a mitad de
+    // tipeo, el aviso con showAlert queda solo para el click explícito.
+    [resFechaDesde, resFechaHasta].forEach(input => {
+        input.addEventListener("change", () => {
+            const invertido = resFechaDesde.value && resFechaHasta.value && resFechaDesde.value > resFechaHasta.value;
+            if (!invertido) cargarResumen();
+        });
+    });
+
+    btnPdfResumen.addEventListener("click", async () => {
+        if (!rangoValido()) return;
+        const textoOriginal = btnPdfResumen.innerHTML;
+        btnPdfResumen.disabled = true;
+        btnPdfResumen.innerHTML = '<span class="material-icons">hourglass_empty</span> Generando…';
+        try {
+            const resp = await authFetch(urlResumen('/api/generar_pdf_bonos/').toString());
+            if (!resp || !resp.ok) {
+                showAlert("No se pudo generar el PDF.", "error");
+                return;
+            }
+            const blob = await resp.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = 'bonos_por_carrera.pdf';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(blobUrl);
+        } finally {
+            btnPdfResumen.disabled = false;
+            btnPdfResumen.innerHTML = textoOriginal;
+        }
+    });
 });

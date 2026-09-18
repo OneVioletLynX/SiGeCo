@@ -44,6 +44,7 @@
     }
     .report-table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       margin-bottom: 6px;
       font-size: 9.5pt;
@@ -89,27 +90,29 @@
   <table class="report-table">
     <thead>
       <tr>
-        <th>#</th>
-        <th>Localidad</th>
-        <th>Provincia</th>
-        <th style="text-align:right;">Alumnos</th>
-        <th style="text-align:right;">%</th>
+        <th style="width:1.2cm;">#</th>
+        <th style="width:7cm;">Localidad</th>
+        <th style="width:5.3cm;">Provincia</th>
+        <th style="width:2.3cm; text-align:right;">Alumnos</th>
+        <th style="width:2.2cm; text-align:right;">%</th>
       </tr>
     </thead>
     <tbody>
       {% for row in general %}
       <tr>
-        <td>{{ forloop.counter }}</td>
-        <td>{{ row.localidad }}</td>
-        <td>{{ row.provincia }}</td>
-        <td class="num">{{ row.cantidad }}</td>
-        <td class="pct">{{ row.pct }}%</td>
+        <td style="width:1.2cm;">{{ forloop.counter }}</td>
+        <td style="width:7cm;">{{ row.localidad }}</td>
+        <td style="width:5.3cm;">{{ row.provincia }}</td>
+        <td class="num" style="width:2.3cm;">{{ row.cantidad }}</td>
+        <td class="pct" style="width:2.2cm;">{{ row.pct }}%</td>
       </tr>
       {% endfor %}
       <tr class="total-row">
-        <td colspan="3">Total</td>
-        <td class="num">{{ total_general }}</td>
-        <td></td>
+        <td style="width:1.2cm;">Total</td>
+        <td style="width:7cm;"></td>
+        <td style="width:5.3cm;"></td>
+        <td class="num" style="width:2.3cm;">{{ total_general }}</td>
+        <td class="pct" style="width:2.2cm;"></td>
       </tr>
     </tbody>
   </table>

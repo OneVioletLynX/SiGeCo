@@ -6,11 +6,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const downloadButton = document.getElementById('generar-pdf-btn');
     const filtroCarreraSelect = document.getElementById("filtroCarrera");
     const filtroEstadoSelect = document.getElementById("filtroEstado");
+    const buscadorInput = document.getElementById("buscador");
 
     let mapaEstados = {};
     let mapaCarreras = {};
     let filtroCarrera = "all";
     let filtroEstado = "all";
+    let filtroBusqueda = "";
+    let debounceTimer = null;
 
     function setLoading() {
         if (tabla) tabla.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando...</td></tr>`;
@@ -57,6 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const url = new URL(`${API}/api/alumnos/`);
         if (filtroEstado !== "all") url.searchParams.append('estado', filtroEstado);
         if (filtroCarrera !== "all") url.searchParams.append('carrera', filtroCarrera);
+        if (filtroBusqueda) url.searchParams.append('search', filtroBusqueda);
 
         const resp = await authFetch(url.toString());
         if (!resp || !resp.ok) {
@@ -86,6 +90,14 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    buscadorInput?.addEventListener("input", e => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            filtroBusqueda = e.target.value.trim();
+            cargarAlumnos();
+        }, 350);
+    });
+
     filtroEstadoSelect?.addEventListener("change", e => {
         filtroEstado = e.target.value;
         cargarAlumnos();
@@ -96,11 +108,41 @@ document.addEventListener("DOMContentLoaded", () => {
         cargarAlumnos();
     });
 
-    downloadButton?.addEventListener('click', () => {
+    downloadButton?.addEventListener('click', async () => {
+        // No se puede usar window.open() acá: el endpoint exige JWT vía header
+        // Authorization, que una navegación de navegador no puede mandar. Se
+        // pide como blob con authFetch (mismo patrón que "Exportar CSV" en
+        // Estadísticas) y se dispara la descarga a mano.
         const pdfUrl = new URL(`${API}/api/generar_pdf_alumnos/`);
         if (filtroEstado !== "all") pdfUrl.searchParams.append('estado', filtroEstado);
         if (filtroCarrera !== "all") pdfUrl.searchParams.append('carrera', filtroCarrera);
-        window.open(pdfUrl.toString(), '_self');
+        if (filtroBusqueda) pdfUrl.searchParams.append('search', filtroBusqueda);
+
+        // Sin filtrar puede tardar bastante (xhtml2pdf con muchas filas) — se
+        // deshabilita el botón y se avisa que está generando para que no
+        // parezca colgado.
+        const textoOriginal = downloadButton.innerHTML;
+        downloadButton.disabled = true;
+        downloadButton.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
+        try {
+            const resp = await authFetch(pdfUrl.toString());
+            if (!resp || !resp.ok) {
+                showAlert("No se pudo generar el PDF.", "error");
+                return;
+            }
+            const blob = await resp.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = 'Listado_de_alumnos.pdf';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(blobUrl);
+        } finally {
+            downloadButton.disabled = false;
+            downloadButton.innerHTML = textoOriginal;
+        }
     });
 
     (async () => {

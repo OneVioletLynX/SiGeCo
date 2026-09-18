@@ -1,63 +1,60 @@
 {% load static %}
 <!DOCTYPE html>
 <html>
-
 <head>
-    <meta charset="utf-8">
-    <title>{{ titulo_reporte }}</title>
-
-    <style>
-        @page {
-            size: A4 landscape;
-            margin: 1.5cm;
-        }
-        body {
-            margin-bottom: 100px;
-            margin-top: 80px;
-        }
-
-        .header-img {
-            margin-bottom: 25px;
-        }
-
-        .footer-img {
-            margin-top: 25px;
-        }
-
-        h1 {
-            font-size: 18pt;
-            margin-bottom: 3px;
-            border-bottom: 2px solid #ccc;
-            padding-bottom: 5px;
-        }
-
-        .report-header { 
-            text-align: left;
-            font-size: 11pt;
-            margin-bottom: 15px;
-        }
-
-        .report-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 10px;
-            font-size: 10pt;
-        }
-
-        .report-table th,
-        .report-table td {
-            border: 1px solid #ccc;
-            padding: 5px;
-            text-align: left;
-        }
-
-        .footer-fixed {
-            position: fixed;
-            bottom: 0;
-            width: 100%;
-            text-align: center;
-        }
-    </style>
+  <meta charset="utf-8">
+  <title>{{ titulo_reporte }}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 1.5cm;
+    }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      font-size: 10pt;
+      color: #222;
+      margin-bottom: 80px;
+      margin-top: 10px;
+    }
+    .header-img { margin-bottom: 18px; }
+    .footer-fixed {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      text-align: center;
+    }
+    h1 {
+      font-size: 16pt;
+      margin: 0 0 4px;
+      border-bottom: 2px solid #053D4E;
+      padding-bottom: 5px;
+      color: #053D4E;
+    }
+    .meta {
+      font-size: 9pt;
+      color: #666;
+      margin-bottom: 18px;
+    }
+    .report-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 6px;
+      font-size: 9.5pt;
+    }
+    .report-table th {
+      background: #053D4E;
+      color: #fff;
+      padding: 5px 7px;
+      text-align: left;
+      font-weight: bold;
+    }
+    .report-table td {
+      border: 1px solid #ddd;
+      padding: 4px 7px;
+    }
+    .report-table tr:nth-child(even) td { background: #f5f8fa; }
+    .sin-datos { color: #888; font-style: italic; font-size: 9pt; margin: 4px 0 12px; }
+  </style>
 </head>
 
 <body>
@@ -68,10 +65,11 @@
 
     <h1>{{ titulo_reporte }}</h1>
 
-    <div class="report-header">
-        Fecha de Emisión: {{ fecha_generacion }}
+    <div class="meta">
+        Fecha de emisión: {{ fecha_generacion }}
     </div>
 
+    {% if data_alumnos %}
     <table class="report-table">
         <thead>
             <tr>
@@ -98,12 +96,11 @@
             {% endfor %}
         </tbody>
     </table>
-
-    {% if not data_alumnos %}
-    <p>No se encontraron alumnos con los filtros seleccionados.</p>
+    {% else %}
+    <p class="sin-datos">No se encontraron alumnos con los filtros seleccionados.</p>
     {% endif %}
 
-    <div class="footer-fixed footer-img">
+    <div class="footer-fixed">
         <img src="{{ footer_url }}" style="width: 100%; max-height: 80px;">
     </div>
 

@@ -1,30 +1,7 @@
-.filtro-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-#filtroEstadoContainer {
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 10px 14px;
-    background: var(--background-color);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 200px;
-}
-
-.checkbox-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.action-button-wrapper {
-    display: flex;
-    align-items: end;
-}
+/* Nota: pese al nombre, esta hoja NO la usan los PDFs reales (que arman su
+   propio <style> inline para xhtml2pdf/pisa) — es para las páginas web de
+   preview (Listado de Alumnos, Reporte Demográfico). Candidato a renombrar
+   cuando se toque estilos de este módulo a fondo (ver estilos.md). */
 
 /* solo este contenedor debe scrollear */
 .table-content-area {
@@ -40,8 +17,7 @@
 }
 
 /* tabla coherente */
-#tabla-alumnos,
-#tabla-bonos {
+#tabla-alumnos {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
@@ -50,9 +26,7 @@
 
 /* apariencia */
 #tabla-alumnos th,
-#tabla-alumnos td,
-#tabla-bonos th,
-#tabla-bonos td {
+#tabla-alumnos td {
     padding: 14px 12px;
     text-align: left;
     white-space: nowrap;

@@ -48,17 +48,17 @@
             <span class="material-icons reporte-card-arrow">chevron_right</span>
         </a>
 
-        <!-- Recaudación (próximamente) -->
-        <div class="reporte-card reporte-card--disabled">
-            <div class="reporte-card-icon" style="background:#f3f4f6; color:#9ca3af;">
+        <!-- Recaudación -->
+        <a href="{% url 'reportes:reportes_recaudacion' %}" class="reporte-card">
+            <div class="reporte-card-icon" style="background:#e0f2fe; color:#0369a1;">
                 <span class="material-icons">savings</span>
             </div>
             <div class="reporte-card-body">
                 <h2>Recaudación</h2>
-                <p>Resumen de ingresos por período y método de pago.</p>
+                <p>Resumen de ingresos por período, método de pago, carrera y concepto. Exportable a PDF y CSV.</p>
             </div>
-            <span class="reporte-card-badge">Próximamente</span>
-        </div>
+            <span class="material-icons reporte-card-arrow">chevron_right</span>
+        </a>
 
     </div>
 

@@ -1,17 +1,30 @@
 import datetime
 from django.db.models import Sum, Count, F, Q
-from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 # Importaciones necesarias
-from carreras.models import Carrera 
+from carreras.models import Carrera
 from ctacte.models import PagoDetalle
-from valores.models import Concepto, Valor 
+from valores.models import Concepto, Valor
+
+
+def _rango_de_fechas(fecha_desde, fecha_hasta):
+    """
+    Rango de datetimes aware para filtrar `fecha_pago__gte`/`__lt` en vez de
+    `fecha_pago__date__range=...`. El lookup `__date` con USE_TZ=True depende de
+    las tablas de zona horaria de MySQL (mysql_tzinfo_to_sql), que no están
+    cargadas en este entorno y hacen que `__date` no matchee nada (mismo bug ya
+    encontrado y corregido en mensajes/, contabilidad_repo.py y administrativo_service.py).
+    """
+    inicio = timezone.make_aware(datetime.datetime(fecha_desde.year, fecha_desde.month, fecha_desde.day))
+    fin = timezone.make_aware(datetime.datetime(fecha_hasta.year, fecha_hasta.month, fecha_hasta.day)) + datetime.timedelta(days=1)
+    return inicio, fin
 
 
 def bonos_por_carrera_data(fecha_desde, fecha_hasta):
     # 1. IDENTIFICAR CONCEPTOS CLAVE
-    CONCEPTO_CUOTA_ID = 1 
-    CONCEPTO_INSCRIPCION_ID = 2
+    CONCEPTO_CUOTA_ID = 1
+    CONCEPTO_INSCRIPCION_ID = 4  # valores_concepto: 2 es "Recargo", no Inscripcion (bug real corregido acá)
     
     # 2. OBTENER VALORES BASE DE LA CUOTA POR CARRERA
     valor_cuota_por_carrera = {}
@@ -43,8 +56,10 @@ def bonos_por_carrera_data(fecha_desde, fecha_hasta):
         
         # 🟢 CORRECCIÓN: Evitamos select_related y uniones complejas
         # El queryset base solo filtra por pago y alumno
+        inicio_rango, fin_rango = _rango_de_fechas(fecha_desde, fecha_hasta)
         detalles_carrera_en_rango = PagoDetalle.objects.filter(
-            pago__fecha_pago__date__range=[fecha_desde, fecha_hasta],
+            pago__fecha_pago__gte=inicio_rango,
+            pago__fecha_pago__lt=fin_rango,
             pago__id_alumno_id__in=alumnos_de_la_carrera
         )
         
@@ -56,7 +71,11 @@ def bonos_por_carrera_data(fecha_desde, fecha_hasta):
         cuotas_qs = detalles_carrera_en_rango.filter(id_concepto=CONCEPTO_CUOTA_ID)
         
         bonos_cobrados_count = cuotas_qs.count()
-        monto_cuotas_pagadas = cuotas_qs.aggregate(sum_importe=Coalesce(Sum('importe'), 0.00))['sum_importe']
+        # Nota: Coalesce(Sum('importe'), 0.00) tira FieldError ("mixed types:
+        # DecimalField, FloatField") porque 'importe' es Decimal y el literal
+        # 0.00 es float — Django no puede inferir un output_field común. `or 0`
+        # es el patrón que ya usa el resto del módulo (contabilidad_repo.py).
+        monto_cuotas_pagadas = float(cuotas_qs.aggregate(sum_importe=Sum('importe'))['sum_importe'] or 0)
         
         # Monto de Vencidos/Recargos = Monto pagado - (Valor Base * Cantidad)
         monto_base_teorico = valor_base_cuota * bonos_cobrados_count
@@ -67,7 +86,7 @@ def bonos_por_carrera_data(fecha_desde, fecha_hasta):
         
         # ✅ USAMOS id_concepto DIRECTAMENTE
         inscripciones_qs = detalles_carrera_en_rango.filter(id_concepto=CONCEPTO_INSCRIPCION_ID)
-        monto_inscripciones = inscripciones_qs.aggregate(sum_importe=Coalesce(Sum('importe'), 0.00))['sum_importe']
+        monto_inscripciones = float(inscripciones_qs.aggregate(sum_importe=Sum('importe'))['sum_importe'] or 0)
         
 
         # --- C. TOTALIZACIÓN ---

@@ -4,7 +4,8 @@
 {% block title %}Reporte de Alumnos{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/reportes_pdf.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'shared/css/reportes_pdf.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -15,25 +16,30 @@
         <a href="{% url 'reportes:reportes_index' %}" class="btn-secundario">← Reportes</a>
     </div>
 
-    <div class="filter-container" style="justify-content: space-between;">
-        <div class="filter-container" style="margin-bottom:0;">
-            <div>
-                <label for="filtroEstado">Estado</label>
-                <select id="filtroEstado" class="form-select filtro">
-                    <option value="all">Todos</option>
-                </select>
-            </div>
-            <div>
-                <label for="filtroCarrera">Carrera</label>
-                <select id="filtroCarrera" class="form-select filtro">
-                    <option value="all">Todas</option>
-                </select>
-            </div>
+    <div class="filtro-rango-toolbar">
+        <div class="field-inline">
+            <label for="buscador">Buscar</label>
+            <input type="text" id="buscador" placeholder="Nombre, apellido o DNI…">
         </div>
-        <button id="generar-pdf-btn" class="button-predeterminado" style="align-self:flex-end;">
-            <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">picture_as_pdf</span>
-            Generar PDF
-        </button>
+        <div class="field-inline">
+            <label for="filtroEstado">Estado</label>
+            <select id="filtroEstado">
+                <option value="all">Todos</option>
+            </select>
+        </div>
+        <div class="field-inline">
+            <label for="filtroCarrera">Carrera</label>
+            <select id="filtroCarrera">
+                <option value="all">Todas</option>
+            </select>
+        </div>
+        <div class="toolbar-acciones">
+            <button id="generar-pdf-btn" class="button-predeterminado">
+                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">picture_as_pdf</span>
+                Generar PDF
+            </button>
+        </div>
+        <span class="filtro-rango-hint">Un alumno con más de una carrera aparece una fila por carrera.</span>
     </div>
 
     <div class="table-content-area">
@@ -55,5 +61,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/reportes.js' %}?v=2" defer></script>
+<script src="{% static 'shared/js/reportes.js' %}?v=3" defer></script>
 {% endblock %}

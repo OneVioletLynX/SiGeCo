@@ -8,22 +8,29 @@ def alumnos_filter_data(filters=None):
         
     estado_ids = filters.get('estado')
     carrera_id = filters.get('carrera')
+    search = filters.get('search')
 
     if isinstance(estado_ids, str):
         estado_ids = [estado_ids]
     elif estado_ids is None:
         estado_ids = []
-        
+
     alumnos_query = Alumno.objects.all()
     if estado_ids:
         alumnos_query = alumnos_query.filter(
             carreras_cursadas__id_estado__id_estado__in=estado_ids
         )
-        
+
     # 🔹 Filtro por Carrera
     if carrera_id and carrera_id != "all":
         alumnos_query = alumnos_query.filter(
             carreras_cursadas__carrera__id_carrera=carrera_id
+        )
+
+    # 🔹 Búsqueda por nombre/apellido/DNI (mismo criterio que /api/alumnos/)
+    if search:
+        alumnos_query = alumnos_query.filter(
+            Q(nombre__icontains=search) | Q(apellido__icontains=search) | Q(dni__icontains=search)
         )
     alumnos_data = alumnos_query.select_related().values(
         'legajo', 'apellido', 'nombre', 'dni', 'direccion', 'numero', 'prefijo', 'telefono', 'email',

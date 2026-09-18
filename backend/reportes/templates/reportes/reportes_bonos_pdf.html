@@ -1,5 +1,5 @@
 {% load static %}
-{% load humanize %} 
+{% load humanize %}
 <!DOCTYPE html>
 <html>
 
@@ -13,44 +13,68 @@
             margin: 1.5cm;
         }
         body {
-            margin-bottom: 100px;
-            margin-top: 80px;
-            font-family: sans-serif;
-        }
-        /* ... (otros estilos CSS) ... */
-
-        .data-table {
-            width: 400px;
-            border-collapse: collapse;
+            font-family: Helvetica, Arial, sans-serif;
             font-size: 10pt;
+            color: #222;
+            margin-bottom: 80px;
+            margin-top: 10px;
         }
-
-        .data-table tr {
-            line-height: 1.5;
+        .header-img { margin-bottom: 18px; }
+        .footer-fixed {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            text-align: center;
         }
-
-        .data-table td:first-child {
-            width: 150px;
+        h1 {
+            font-size: 16pt;
+            margin: 0 0 4px;
+            border-bottom: 2px solid #053D4E;
+            padding-bottom: 5px;
+            color: #053D4E;
+        }
+        .meta {
+            font-size: 9pt;
+            color: #666;
+            margin-bottom: 18px;
+        }
+        h2 {
+            font-size: 11pt;
+            font-weight: bold;
+            color: #053D4E;
+            margin: 20px 0 6px;
+            border-left: 4px solid #053D4E;
+            padding-left: 8px;
+        }
+        .report-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 6px;
+            font-size: 9.5pt;
+        }
+        .report-table th {
+            background: #053D4E;
+            color: #fff;
+            padding: 5px 7px;
             text-align: left;
-            padding-left: 0;
-        }
-
-        .data-table td:nth-child(2) {
-            text-align: right;
-        }
-        .data-table td:nth-child(3) {
-            width: 150px;
-            text-align: right;
-        }
-        
-        .total-row {
-            border-top: 2px solid #000;
             font-weight: bold;
         }
-        
-        .gran-total {
-            /* ... */
+        .report-table td {
+            border: 1px solid #ddd;
+            padding: 4px 7px;
         }
+        .report-table td.num { text-align: right; }
+        .total-row td {
+            background: #e8f0f3 !important;
+            font-weight: bold;
+            border-top: 2px solid #053D4E;
+        }
+        .gran-total {
+            margin-top: 16px;
+            font-size: 11pt;
+        }
+        .gran-total-label { font-weight: bold; color: #053D4E; }
+        .sin-datos { color: #888; font-style: italic; font-size: 9pt; margin: 4px 0 12px; }
     </style>
 </head>
 
@@ -60,57 +84,58 @@
         <img src="{{ header_url }}" style="width: 100%; max-height: 120px;">
     </div>
 
-    <h1>Bonos cooperadores cobrados por carrera</h1>
+    <h1>{{ titulo_reporte }}</h1>
 
-    <div class="date-info">
-        Desde: <span>{{ fecha_desde }}</span> al <span>{{ fecha_hasta }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Fecha de Informe: <span>{{ fecha_informe }}</span>
+    <div class="meta">
+        Período: {{ fecha_desde }} al {{ fecha_hasta }} — Fecha de emisión: {{ fecha_informe }}
     </div>
 
     {% for data in data_reporte %}
-        <div class="carrera-section">
-            <div class="carrera-title">{{ data.carrera|upper }}</div>
-
-            <table class="data-table">
-                <tbody>
-                    <tr>
-                        <td>Bonos cobrados:</td>
-                        <td>{{ data.bonos_cobrados }}</td>
-                        <td>${{ data.monto_bonos_total|default:0.00|floatformat:2|intcomma }}</td> 
-                    </tr>
-                    
-                    <tr>
-                        <td>Vencidos:</td>
-                        <td>0</td> 
-                        <td>${{ data.vencidos|default:0.00|floatformat:2|intcomma }}</td>
-                    </tr>
-                    
-                    <tr>
-                        <td>Inscripciones:</td>
-                        <td>{% if data.inscripciones > 0 %}1{% else %}0{% endif %}</td>
-                        <td>${{ data.inscripciones|default:0.00|floatformat:2|intcomma }}</td>
-                    </tr>
-                    
-                    <tr class="total-row">
-                        <td colspan="2">TOTAL COBRADO:</td>
-                        <td>${{ data.total_cobrado|default:0.00|floatformat:2|intcomma }}</td> 
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <h2>{{ data.carrera }}</h2>
+        <table class="report-table">
+            <thead>
+                <tr>
+                    <th>Concepto</th>
+                    <th class="num">Cantidad</th>
+                    <th class="num">Monto</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Bonos cobrados</td>
+                    <td class="num">{{ data.bonos_cobrados }}</td>
+                    <td class="num">${{ data.monto_bonos_total|default:0.00|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td>Vencidos/recargos</td>
+                    <td class="num">—</td>
+                    <td class="num">${{ data.vencidos|default:0.00|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td>Inscripciones</td>
+                    <td class="num">{% if data.inscripciones > 0 %}1{% else %}0{% endif %}</td>
+                    <td class="num">${{ data.inscripciones|default:0.00|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr class="total-row">
+                    <td colspan="2">Total cobrado</td>
+                    <td class="num">${{ data.total_cobrado|default:0.00|floatformat:2|intcomma }}</td>
+                </tr>
+            </tbody>
+        </table>
     {% empty %}
-        <p>No se encontraron registros de cuotas o inscripciones para los filtros seleccionados.</p>
+        <p class="sin-datos">No se encontraron registros de cuotas o inscripciones para los filtros seleccionados.</p>
     {% endfor %}
 
     <div class="gran-total">
-        <span class="gran-total-label">TOTAL GENERAL DE BONOS CONTADOS:</span> 
+        <span class="gran-total-label">Total general de bonos cobrados:</span>
         <span>{{ total_general_bonos }}</span>
     </div>
     <div class="gran-total">
-        <span class="gran-total-label">RECAUDACIÓN TOTAL DEL PERIODO (Bonos + Inscripciones):</span> 
+        <span class="gran-total-label">Recaudación total del período (bonos + inscripciones):</span>
         <span>${{ total_general_cobrado|default:0.00|floatformat:2|intcomma }}</span>
     </div>
 
-    <div class="footer-fixed footer-img">
+    <div class="footer-fixed">
         <img src="{{ footer_url }}" style="width: 100%; max-height: 80px;">
     </div>
 

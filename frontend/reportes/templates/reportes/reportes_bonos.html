@@ -3,6 +3,10 @@
 
 {% block title %}Bonos Cooperadores{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
+{% endblock %}
+
 {% block content %}
 <div class="table-wrapper">
 
@@ -11,45 +15,109 @@
         <a href="{% url 'reportes:reportes_index' %}" class="btn-secundario">← Reportes</a>
     </div>
 
-    <!-- Filtros -->
-    <div class="filter-container" style="justify-content: space-between; align-items: flex-end;">
-        <div style="display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-end;">
-            <div>
-                <label for="filtroCarrera">Carrera</label>
-                <select id="filtroCarrera" class="form-select">
-                    <option value="">Seleccioná una carrera</option>
-                </select>
-            </div>
-            <div>
-                <label for="filtroAnio">Año</label>
-                <select id="filtroAnio" class="form-select" style="width:110px;"></select>
-            </div>
-            <div style="display:flex; align-items:center; gap:0.5rem; padding-bottom:4px;">
-                <input type="checkbox" id="chkIngresantes" checked
-                    style="width:16px; height:16px; accent-color:var(--color-primary); cursor:pointer;">
-                <label for="chkIngresantes" style="margin:0; font-weight:600; cursor:pointer;">
-                    Mostrar ingresantes
-                </label>
-            </div>
-        </div>
-        <button id="btnCargar" class="button-predeterminado" disabled>
-            <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">table_chart</span>
-            Cargar
+    <!-- TABS -->
+    <div class="tab-buttons">
+        <button class="tab-btn active" data-tab="tabMatriz">
+            <span class="material-icons">table_chart</span>
+            Matriz de pagos
+        </button>
+        <button class="tab-btn" data-tab="tabResumen">
+            <span class="material-icons">summarize</span>
+            Resumen por carrera
         </button>
     </div>
 
-    <!-- Tabla matriz -->
-    <div id="matrizArea" style="display:none; margin-top:1rem; overflow-x:auto;">
-        <table id="tablaMatriz" style="border-collapse:collapse; width:100%; min-width:700px;">
-            <thead id="matrizHead"></thead>
-            <tbody id="matrizBody"></tbody>
-        </table>
+    <!-- ===========================
+         MATRIZ DE PAGOS
+    ============================ -->
+    <div class="tab-content active" id="tabMatriz">
+
+        <!-- Filtros -->
+        <div class="filter-container" style="justify-content: space-between; align-items: flex-end;">
+            <div style="display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-end;">
+                <div>
+                    <label for="filtroCarrera">Carrera</label>
+                    <select id="filtroCarrera" class="form-select">
+                        <option value="">Seleccioná una carrera</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filtroAnio">Año</label>
+                    <select id="filtroAnio" class="form-select" style="width:110px;"></select>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.5rem; padding-bottom:4px;">
+                    <input type="checkbox" id="chkIngresantes" checked
+                        style="width:16px; height:16px; accent-color:var(--color-primary); cursor:pointer;">
+                    <label for="chkIngresantes" style="margin:0; font-weight:600; cursor:pointer;">
+                        Mostrar ingresantes
+                    </label>
+                </div>
+            </div>
+            <button id="btnCargar" class="button-predeterminado" disabled>
+                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">table_chart</span>
+                Cargar
+            </button>
+        </div>
+
+        <!-- Tabla matriz -->
+        <div id="matrizArea" style="display:none; margin-top:1rem; overflow-x:auto;">
+            <table id="tablaMatriz" style="border-collapse:collapse; width:100%; min-width:700px;">
+                <thead id="matrizHead"></thead>
+                <tbody id="matrizBody"></tbody>
+            </table>
+        </div>
+
+        <!-- Estado vacío / cargando -->
+        <div id="matrizMensaje" style="display:none; text-align:center; padding:3rem; color:var(--text-muted);">
+            <span class="material-icons" style="font-size:2.5rem; display:block; margin-bottom:0.5rem; opacity:0.4;" id="matrizMensajeIcon">receipt_long</span>
+            <span id="matrizMensajeTexto">Seleccioná una carrera y un año para ver los datos.</span>
+        </div>
+
     </div>
 
-    <!-- Estado vacío / cargando -->
-    <div id="matrizMensaje" style="display:none; text-align:center; padding:3rem; color:var(--text-muted);">
-        <span class="material-icons" style="font-size:2.5rem; display:block; margin-bottom:0.5rem; opacity:0.4;" id="matrizMensajeIcon">receipt_long</span>
-        <span id="matrizMensajeTexto">Seleccioná una carrera y un año para ver los datos.</span>
+    <!-- ===========================
+         RESUMEN POR CARRERA
+    ============================ -->
+    <div class="tab-content" id="tabResumen">
+
+        <div class="filtro-rango-toolbar">
+            <div class="field-inline">
+                <label for="resFechaDesde">Desde</label>
+                <input type="date" id="resFechaDesde">
+            </div>
+            <div class="field-inline">
+                <label for="resFechaHasta">Hasta</label>
+                <input type="date" id="resFechaHasta">
+            </div>
+            <button type="button" class="btn-secundario" id="btnCargarResumen">
+                <span class="material-icons">filter_alt</span>
+                Cargar
+            </button>
+            <button type="button" class="button-predeterminado" id="btnPdfResumen">
+                <span class="material-icons">picture_as_pdf</span>
+                Generar PDF
+            </button>
+            <span class="filtro-rango-hint">Bonos cooperadores cobrados por carrera en el período elegido, con vencidos/recargos e inscripciones. Por defecto: desde el 1° de enero hasta hoy.</span>
+        </div>
+
+        <div id="resumenArea" style="overflow-x:auto;">
+            <table id="tablaResumen">
+                <thead>
+                    <tr>
+                        <th>Carrera</th>
+                        <th style="text-align:right;">Bonos cobrados</th>
+                        <th style="text-align:right;">Monto bonos</th>
+                        <th style="text-align:right;">Vencidos/recargos</th>
+                        <th style="text-align:right;">Inscripciones</th>
+                        <th style="text-align:right;">Total cobrado</th>
+                    </tr>
+                </thead>
+                <tbody id="resumenBody">
+                    <tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>
+                </tbody>
+            </table>
+        </div>
+
     </div>
 
 </div>
@@ -111,5 +179,5 @@ tr.fila-ingresante {
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/reportes_bonos.js' %}?v=3" defer></script>
+<script src="{% static 'shared/js/reportes_bonos.js' %}?v=6" defer></script>
 {% endblock %}

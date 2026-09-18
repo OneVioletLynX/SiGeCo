@@ -24,3 +24,15 @@ class LocalidadPorProvincia(APIView):
 
         serializer = LocalidadSerializer(localidades, many=True)
         return Response(serializer.data)
+
+
+class LocalidadSearch(APIView):
+    """GET: búsqueda de localidades por nombre (para autocomplete de filtros)."""
+    def get(self, request):
+        search = request.query_params.get("search", "").strip()
+        if not search:
+            return Response([])
+
+        localidades = Localidad.objects.filter(nombre__icontains=search)[:10]
+        serializer = LocalidadSerializer(localidades, many=True)
+        return Response(serializer.data)
