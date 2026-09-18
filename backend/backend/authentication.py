@@ -17,6 +17,19 @@ class UsuarioJWTAuthentication(JWTAuthentication):
             raise InvalidToken("Token no contiene un ID de usuario válido.")
 
         try:
-            return Usuario.objects.get(id=usuario_id)
+            usuario = Usuario.objects.get(id=usuario_id)
         except Usuario.DoesNotExist:
             raise InvalidToken("Usuario no encontrado.")
+
+        # El token lleva la versión de sesión vigente al momento de emitirse.
+        # Si no coincide con la actual del usuario, alguien (un admin, o un
+        # cambio de contraseña) invalidó las sesiones viejas — se rechaza
+        # aunque el token todavía no haya expirado naturalmente. Cubre
+        # también los access tokens renovados vía /api/token/refresh/: ese
+        # endpoint copia los claims del refresh token sin re-consultar la
+        # DB, así que un token viejo sigue llevando la versión vieja.
+        token_version = validated_token.get('sesion_version')
+        if token_version is not None and token_version != usuario.sesion_version:
+            raise InvalidToken("La sesión fue cerrada. Iniciá sesión de nuevo.")
+
+        return usuario

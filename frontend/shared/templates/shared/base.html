@@ -59,10 +59,10 @@
     </a>
 
     <div class="flex items-center gap-3">
-      <div class="text-right">
+      <a href="/mi-cuenta/" class="text-right no-underline hover:opacity-80 transition-opacity" title="Mi cuenta">
         <p id="headerNombreUsuario" class="text-sm font-semibold text-gray-700 leading-tight"></p>
         <p id="headerRolUsuario"    class="text-xs text-gray-400 leading-tight"></p>
-      </div>
+      </a>
       <button id="btnLogout" title="Cerrar sesión"
         class="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors px-3 py-2 rounded-lg">
         <span class="material-icons text-xl">logout</span>
@@ -140,8 +140,12 @@
             <span class="material-icons text-base text-gray-400 arrow-icon transition-transform duration-200">expand_more</span>
           </button>
           <ul class="submenu hidden pl-10 mt-0.5 space-y-0.5" id="dropdown-admin">
-            <li><a href="{% url 'usuarios_front:admin_usuarios' %}" class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Usuarios</a></li>
-            <li><a href="{% url 'usuarios_front:admin_config' %}"   class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Config. Instituto</a></li>
+            <li><a href="{% url 'usuarios_front:admin_index' %}"     class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Resumen</a></li>
+            <li><a href="{% url 'usuarios_front:admin_usuarios' %}"  class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Usuarios</a></li>
+            <li><a href="{% url 'usuarios_front:admin_config' %}"    class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Config. Instituto</a></li>
+            <li><a href="{% url 'usuarios_front:admin_auditoria' %}" class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Auditoría</a></li>
+            <li><a href="{% url 'usuarios_front:admin_logs' %}"      class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Logs</a></li>
+            <li><a href="{% url 'usuarios_front:admin_permisos' %}"  class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Permisos</a></li>
           </ul>
         </li>
 
@@ -206,11 +210,23 @@
       });
     });
 
-    // Marcar ítem activo según ruta
+    // Marcar ítem activo según ruta: si varios links matchean por prefijo
+    // (ej. "/reportes/" y "/reportes/estadisticas/" contra la ruta
+    // "/reportes/estadisticas/"), solo se marca el más específico (href más
+    // largo) para no resaltar dos secciones del sidebar a la vez.
     const ruta = window.location.pathname;
-    document.querySelectorAll('.sidebar-link').forEach(a => {
+    const links = Array.from(document.querySelectorAll('.sidebar-link'));
+    const candidatos = links.filter(a => {
       const href = a.getAttribute('href');
-      if (href && href !== '#' && ruta.startsWith(href)) {
+      return href && href !== '#' && ruta.startsWith(href);
+    });
+    const mejorHref = candidatos.reduce((max, a) => {
+      const href = a.getAttribute('href');
+      return href.length > max.length ? href : max;
+    }, '');
+    candidatos.forEach(a => {
+      const href = a.getAttribute('href');
+      if (href === mejorHref) {
         a.classList.add('bg-brand-50', 'text-brand-600', '!text-brand-600');
         a.querySelectorAll('.material-icons').forEach(i => {
           i.classList.remove('text-gray-400');
@@ -240,13 +256,13 @@
     });
 
     const mapaSecciones = {
-      "/cobros/":         "cobros",
-      "/alumnos/":        "alumnos",
-      "/carreras/":       "carreras",
-      "/mensajes/":       "mensajes",
-      "/reportes/":       "reportes",
-      "/estadisticas/":   "estadisticas",
-      "/administracion/": "administracion",
+      "/cobros/":               "cobros",
+      "/alumnos/":              "alumnos",
+      "/carreras/":             "carreras",
+      "/mensajes/":             "mensajes",
+      "/reportes/estadisticas/": "estadisticas",
+      "/reportes/":             "reportes",
+      "/administracion/":       "administracion",
     };
     const rutaActual = window.location.pathname;
     for (const [prefijo, seccion] of Object.entries(mapaSecciones)) {

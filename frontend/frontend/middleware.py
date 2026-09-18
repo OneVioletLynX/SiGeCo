@@ -1,7 +1,9 @@
+import jwt
+from django.conf import settings
 from django.shortcuts import redirect
 
 # Rutas que no requieren autenticación
-RUTAS_PUBLICAS = ['/', '/login/']
+RUTAS_PUBLICAS = ['/', '/login/', '/olvide-password/', '/restablecer-password/']
 
 
 class TokenCookieMiddleware:
@@ -35,8 +37,17 @@ class TokenCookieMiddleware:
 
 class AdminRouteMiddleware:
     """
-    Bloquea server-side el acceso a /administracion/ si la cookie no está.
-    La verificación del rol ADMIN se hace en JS (base.html).
+    Bloquea server-side el acceso a /administracion/ a quien no tenga rol
+    ADMIN. Decodifica el JWT de la cookie `sigeco_access` **verificando su
+    firma** con el mismo SECRET_KEY que usa el backend para firmarlo (ambos
+    proyectos comparten SECRET_KEY vía .env — ver SIMPLE_JWT en
+    backend/backend/settings.py, sin SIGNING_KEY propio, así que firma con
+    SECRET_KEY por default). Antes este middleware solo chequeaba que la
+    cookie existiera, sin mirar su contenido — cualquier usuario logueado
+    (SECRETARIA/COORDINADOR) podía llegar a renderizar la página completa de
+    Administración server-side, quedando protegido solo por el chequeo de
+    rol en JS (base.html). Los datos reales seguían protegidos por
+    `EsAdmin` en el backend, pero esto agrega la misma protección acá.
     """
 
     def __init__(self, get_response):
@@ -46,5 +57,11 @@ class AdminRouteMiddleware:
         if request.path.startswith('/administracion/'):
             token = request.COOKIES.get('sigeco_access')
             if not token:
+                return redirect('/')
+            try:
+                payload = jwt.decode(token, settings.SECRET_KEY, algorithms=['HS256'])
+            except jwt.PyJWTError:
+                return redirect('/')
+            if payload.get('rol') != 'ADMIN':
                 return redirect('/')
         return self.get_response(request)

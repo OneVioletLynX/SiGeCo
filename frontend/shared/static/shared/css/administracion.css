@@ -1,0 +1,344 @@
+/* ============================================================
+   ADMINISTRACIÓN — hoja de estilos unificada del módulo
+   (Usuarios, Config, Auditoría, Permisos, Mi Cuenta, y las
+   pantallas de autenticación fuera del layout: login, olvidé mi
+   contraseña, restablecer contraseña)
+   ============================================================ */
+
+.admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.admin-header h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text-title-color);
+  margin: 0;
+}
+.admin-header p {
+  color: var(--text-muted);
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+}
+
+/* ========================================
+   CARDS DE NAVEGACIÓN (landing de Administración)
+======================================== */
+.admin-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+.admin-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 1.25rem 1rem;
+  text-decoration: none;
+  color: var(--text-color);
+  box-shadow: var(--shadow-soft, 0 1px 4px rgba(0,0,0,0.05));
+  transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s;
+  cursor: pointer;
+}
+.admin-card:hover {
+  box-shadow: var(--shadow-hover, 0 4px 16px rgba(0,0,0,0.1));
+  border-color: var(--color-primary);
+  transform: translateY(-2px);
+  color: var(--text-color);
+  text-decoration: none;
+}
+.admin-card-icon {
+  flex-shrink: 0;
+  width: 48px; height: 48px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-info-light); color: var(--color-info-dark);
+}
+.admin-card-body { flex: 1; min-width: 0; }
+.admin-card-body h3 { font-size: 0.95rem; font-weight: 700; margin: 0 0 0.2rem; color: var(--text-title-color); }
+.admin-card-body p { font-size: 0.82rem; color: var(--text-muted); margin: 0; line-height: 1.4; }
+.admin-card-arrow { color: var(--text-muted); font-size: 1.3rem; flex-shrink: 0; }
+
+/* Mini-stats en la landing */
+.admin-stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+.admin-stat {
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+}
+.admin-stat .valor { font-size: 1.5rem; font-weight: 800; color: var(--text-title-color); }
+.admin-stat .label { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem; }
+
+/* ========================================
+   TABLA DE USUARIOS
+======================================== */
+.card-table {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft, 0 2px 12px rgba(0,0,0,0.07));
+  overflow: hidden;
+}
+.table-usuarios { width: 100%; border-collapse: collapse; }
+.table-usuarios th {
+  background: var(--background-color, #f8f9fa);
+  font-weight: 600; font-size: 0.8rem; text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+}
+.table-usuarios td {
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid #f1f3f5;
+  font-size: 0.92rem;
+  vertical-align: middle;
+}
+.table-usuarios tr:last-child td { border-bottom: none; }
+.table-usuarios tbody tr:hover { background: var(--background-color, #f8f9fa); }
+
+.avatar {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  background: var(--background-color, #e9ecef);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 0.85rem; color: var(--text-muted);
+  margin-right: 0.6rem;
+}
+
+.badge-rol { font-size: 0.75rem; padding: 3px 10px; border-radius: 20px; font-weight: 600; }
+.badge-ADMIN       { background: var(--color-info-light);    color: var(--color-info-dark); }
+.badge-SECRETARIA  { background: var(--color-success-light); color: var(--color-success-dark); }
+.badge-COORDINADOR { background: var(--color-warning-light); color: var(--color-warning); }
+
+.btn-icon {
+  width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px; border: 1px solid;
+  cursor: pointer; background: transparent; font-size: 0.85rem;
+  font-family: 'Material Icons';
+}
+.btn-edit    { border-color: var(--color-info-dark);    color: var(--color-info-dark); }
+.btn-edit:hover    { background: var(--color-info-dark);    color: #fff; }
+.btn-del     { border-color: var(--color-danger); color: var(--color-danger); }
+.btn-del:hover     { background: var(--color-danger); color: #fff; }
+.btn-session { border-color: var(--color-warning); color: var(--color-warning); }
+.btn-session:hover { background: var(--color-warning); color: #fff; }
+
+.empty-state { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
+.empty-state .material-icons { font-size: 3rem; display: block; margin-bottom: 0.75rem; opacity: 0.5; }
+
+/* ========================================
+   MODAL DE FORMULARIO (crear/editar usuario)
+   — usa .modal/.modal-content global de style.css como base, esto solo
+   agrega el header de color y el layout de 2 columnas.
+======================================== */
+.modal-content.admin-modal { padding: 0; gap: 0; max-width: 460px; }
+.admin-modal-head {
+  padding: 1rem 1.4rem;
+  background: var(--color-primary);
+  display: flex; justify-content: space-between; align-items: center;
+  border-radius: 16px 16px 0 0;
+}
+.admin-modal-head h3 { margin: 0; font-size: 1rem; font-weight: 700; color: #fff; }
+.admin-modal-head .close-btn { background: none; border: none; color: #fff; font-size: 1.3rem; cursor: pointer; line-height: 1; }
+.admin-modal-body { padding: 1.4rem; }
+.admin-modal-foot { padding: 1rem 1.4rem; background: var(--background-color, #f8f9fa); display: flex; justify-content: flex-end; gap: 0.5rem; border-radius: 0 0 16px 16px; }
+
+.form-group { margin-bottom: 1rem; }
+.form-group label { display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem; color: var(--text-color); }
+.form-group input,
+.form-group select {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid var(--border-color); border-radius: 6px;
+  padding: 0.5rem 0.7rem; font-size: 0.92rem;
+  font-family: inherit;
+}
+.form-group input:focus,
+.form-group select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(5,61,78,0.12); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+/* ========================================
+   CONFIG DEL INSTITUTO
+======================================== */
+.card-config {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft, 0 2px 10px rgba(0,0,0,0.06));
+  padding: 2rem;
+  max-width: 560px;
+}
+.color-row { display: flex; align-items: center; gap: 0.75rem; }
+.color-row input[type="color"] {
+  width: 44px; height: 38px; padding: 2px;
+  border: 1px solid var(--border-color); border-radius: 7px;
+  cursor: pointer; background: none;
+}
+.color-row input[type="text"] {
+  width: 110px; box-sizing: border-box;
+  border: 1px solid var(--border-color); border-radius: 7px;
+  padding: 0.52rem 0.75rem; font-size: 0.93rem;
+  text-transform: uppercase; font-family: monospace;
+}
+.color-hint { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.3rem; }
+.card-config hr { border: none; border-top: 1px solid var(--border-color); margin: 1.5rem 0; }
+
+/* ========================================
+   AUDITORÍA
+======================================== */
+.auditoria-filtros {
+  display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end;
+  background: #fff; border: 1px solid var(--border-color); border-radius: 12px;
+  padding: 0.85rem 1rem; margin-bottom: 1.25rem;
+}
+.auditoria-filtros .field-inline { display: flex; flex-direction: column; gap: 0.25rem; }
+.auditoria-filtros label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.auditoria-filtros input, .auditoria-filtros select {
+  height: 36px; padding: 0 10px; border: 1.5px solid var(--border-color);
+  border-radius: 8px; font-family: inherit; font-size: 0.85rem;
+}
+.auditoria-feed .feed-item {
+  display: flex; align-items: flex-start; gap: 0.75rem;
+  padding: 0.7rem 0; border-bottom: 1px solid #f1f3f5;
+}
+.auditoria-feed .feed-item:last-child { border-bottom: none; }
+.feed-icon {
+  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.9rem; color: #fff; font-weight: 700;
+}
+.feed-icon.alta   { background: var(--color-success-dark); }
+.feed-icon.mod    { background: var(--color-warning); }
+.feed-icon.baja   { background: var(--color-danger); }
+.feed-icon.cobro  { background: var(--color-info-dark); }
+.feed-desc { font-size: 0.9rem; color: var(--text-color); }
+.feed-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.1rem; }
+
+/* ========================================
+   LOGS (Mensajería / Estadísticas / Reportes)
+   Reusa .auditoria-feed/.feed-item/.feed-icon de arriba; agrega variantes
+   de color por resultado (ok/parcial/error) y el badge de módulo.
+======================================== */
+.feed-icon.log-ok      { background: var(--color-success-dark); }
+.feed-icon.log-parcial { background: var(--color-warning); }
+.feed-icon.log-error   { background: var(--color-danger); }
+
+.log-badge-modulo {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--background-body);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-right: 6px;
+}
+
+.log-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-left: 6px;
+}
+.log-badge.log-ok      { background: var(--color-success-light); color: var(--color-success-dark); }
+.log-badge.log-parcial { background: var(--color-warning-light); color: var(--color-warning); }
+.log-badge.log-error   { background: var(--color-danger-light);  color: var(--color-danger); }
+
+/* ========================================
+   PERMISOS (matriz)
+======================================== */
+.permisos-tabla { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-soft, 0 2px 10px rgba(0,0,0,0.06)); }
+.permisos-tabla th, .permisos-tabla td { padding: 0.7rem 1rem; border-bottom: 1px solid #f1f3f5; text-align: center; }
+.permisos-tabla th { background: var(--background-color, #f8f9fa); font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); }
+.permisos-tabla td:first-child, .permisos-tabla th:first-child { text-align: left; font-weight: 600; }
+.permisos-check { color: var(--color-success-dark); font-size: 1.1rem; }
+.permisos-cross { color: var(--border-color); font-size: 1.1rem; }
+
+/* ========================================
+   MI CUENTA
+======================================== */
+.cuenta-card {
+  background: #fff; border: 1px solid var(--border-color); border-radius: 14px;
+  box-shadow: var(--shadow-soft, 0 2px 10px rgba(0,0,0,0.06));
+  padding: 2rem; max-width: 480px;
+}
+.cuenta-avatar {
+  width: 64px; height: 64px; border-radius: 50%;
+  background: var(--color-info-light); color: var(--color-info-dark);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; font-weight: 800; margin-bottom: 1rem;
+}
+.cuenta-campo { margin-bottom: 1rem; }
+.cuenta-campo .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.2rem; }
+.cuenta-campo .valor { font-size: 0.95rem; color: var(--text-color); }
+
+/* ========================================
+   PANTALLAS DE AUTENTICACIÓN
+   (login, olvidé mi contraseña, restablecer contraseña)
+   No extienden base.html — layout propio, centrado, con la paleta de marca
+   en vez de Bootstrap genérico.
+======================================== */
+.auth-body {
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--color-primary) 0%, #0a5a73 100%);
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+  padding: 1.5rem;
+}
+.auth-card {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+  padding: 2.5rem 2.25rem;
+  width: 100%; max-width: 400px;
+}
+.auth-brand {
+  display: flex; align-items: center; gap: 0.6rem;
+  margin-bottom: 1.75rem; color: var(--color-primary);
+}
+.auth-brand .material-icons { font-size: 1.8rem; }
+.auth-brand span.name { font-size: 1.1rem; font-weight: 800; }
+.auth-card h1 { font-size: 1.3rem; font-weight: 800; color: var(--text-title-color); margin: 0 0 0.3rem; }
+.auth-card p.subtitle { color: var(--text-muted); font-size: 0.88rem; margin: 0 0 1.5rem; }
+.auth-field { margin-bottom: 1.1rem; }
+.auth-field label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-color); margin-bottom: 0.35rem; }
+.auth-field input {
+  width: 100%; box-sizing: border-box;
+  border: 1.5px solid var(--border-color); border-radius: 8px;
+  padding: 0.65rem 0.85rem; font-size: 0.95rem; font-family: inherit;
+}
+.auth-field input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(5,61,78,0.12); }
+.auth-btn {
+  width: 100%; background: var(--color-primary); color: #fff;
+  border: none; border-radius: 10px; padding: 0.75rem;
+  font-size: 0.95rem; font-weight: 700; cursor: pointer;
+  transition: opacity 0.15s;
+}
+.auth-btn:hover { opacity: 0.9; }
+.auth-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.auth-links { margin-top: 1.25rem; text-align: center; font-size: 0.85rem; }
+.auth-links a { color: var(--color-primary); text-decoration: none; font-weight: 600; }
+.auth-links a:hover { text-decoration: underline; }
+.auth-alert {
+  padding: 0.65rem 0.9rem; border-radius: 8px; font-size: 0.85rem; margin-bottom: 1rem; display: none;
+}
+.auth-alert.error   { background: var(--color-danger-light); color: #58151c; display: block; }
+.auth-alert.success { background: var(--color-success-light); color: #0a3622; display: block; }

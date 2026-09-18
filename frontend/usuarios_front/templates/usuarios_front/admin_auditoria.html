@@ -1,0 +1,159 @@
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block title %}Auditoría{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="table-wrapper">
+
+  <div class="admin-header">
+    <div>
+      <h2>Auditoría</h2>
+      <p>Historial de acciones registradas en el sistema</p>
+    </div>
+    <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
+  </div>
+
+  <div class="auditoria-filtros">
+    <div class="field-inline">
+      <label for="filtroUsuario">Usuario</label>
+      <select id="filtroUsuario"><option value="">Todos</option></select>
+    </div>
+    <div class="field-inline">
+      <label for="filtroAccion">Acción</label>
+      <select id="filtroAccion">
+        <option value="">Todas</option>
+        <option value="ALTA">Alta</option>
+        <option value="MODIFICACION">Modificación</option>
+        <option value="BAJA">Baja</option>
+        <option value="COBRO">Cobro</option>
+      </select>
+    </div>
+    <div class="field-inline">
+      <label for="filtroDesde">Desde</label>
+      <input type="date" id="filtroDesde">
+    </div>
+    <div class="field-inline">
+      <label for="filtroHasta">Hasta</label>
+      <input type="date" id="filtroHasta">
+    </div>
+  </div>
+
+  <div class="card-table" style="padding: 1rem 1.25rem;">
+    <div class="auditoria-feed" id="feed">
+      <div class="empty-state">Cargando…</div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border-color);">
+      <span id="paginaInfo" style="font-size:0.82rem; color:var(--text-muted);"></span>
+      <div style="display:flex; gap:0.5rem;">
+        <button class="btn-secundario" id="btnAnterior">← Anterior</button>
+        <button class="btn-secundario" id="btnSiguiente">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const API = "http://127.0.0.1:8000/api/auditoria/";
+  const LIMIT = 25;
+  let offset = 0;
+  let total = 0;
+
+  const ICONOS = {
+    ALTA:          { label: '+', clase: 'alta' },
+    MODIFICACION:  { label: '✎', clase: 'mod' },
+    BAJA:          { label: '−', clase: 'baja' },
+    COBRO:         { label: '$', clase: 'cobro' },
+  };
+
+  function tiempoRelativo(iso) {
+    const fecha = new Date(iso);
+    return fecha.toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function cargarUsuarios() {
+    const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/usuarios/");
+    if (!resp || !resp.ok) return;
+    const usuarios = await resp.json();
+    const sel = document.getElementById("filtroUsuario");
+    usuarios.forEach(u => {
+      const opt = document.createElement("option");
+      opt.value = u.id;
+      opt.textContent = `${u.nombre} ${u.apellido}`;
+      sel.appendChild(opt);
+    });
+  }
+
+  function construirUrl() {
+    const url = new URL(API);
+    url.searchParams.set("limit", LIMIT);
+    url.searchParams.set("offset", offset);
+    const usuario = document.getElementById("filtroUsuario").value;
+    const accion  = document.getElementById("filtroAccion").value;
+    const desde   = document.getElementById("filtroDesde").value;
+    const hasta   = document.getElementById("filtroHasta").value;
+    if (usuario) url.searchParams.set("usuario_id", usuario);
+    if (accion)  url.searchParams.set("accion", accion);
+    if (desde && hasta) {
+      url.searchParams.set("fecha_desde", desde);
+      url.searchParams.set("fecha_hasta", hasta);
+    }
+    return url;
+  }
+
+  async function cargar() {
+    const feed = document.getElementById("feed");
+    feed.innerHTML = `<div class="empty-state">Cargando…</div>`;
+
+    const resp = await authFetch(construirUrl().toString());
+    if (!resp || !resp.ok) {
+      feed.innerHTML = `<div class="empty-state">No se pudo cargar la auditoría.</div>`;
+      return;
+    }
+    const data = await resp.json();
+    total = data.total;
+    const registros = data.resultados || [];
+
+    if (!registros.length) {
+      feed.innerHTML = `<div class="empty-state"><span class="material-icons">history</span>Sin resultados para este filtro.</div>`;
+    } else {
+      feed.innerHTML = registros.map(r => {
+        const cfg = ICONOS[r.accion] || { label: '·', clase: '' };
+        return `
+          <div class="feed-item">
+            <div class="feed-icon ${cfg.clase}">${cfg.label}</div>
+            <div>
+              <div class="feed-desc">${r.descripcion}</div>
+              <div class="feed-meta">por ${r.usuario_nombre} · ${tiempoRelativo(r.fecha)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    const desde1 = total ? offset + 1 : 0;
+    const hasta1 = Math.min(offset + LIMIT, total);
+    document.getElementById("paginaInfo").textContent = `${desde1}-${hasta1} de ${total}`;
+    document.getElementById("btnAnterior").disabled = offset === 0;
+    document.getElementById("btnSiguiente").disabled = offset + LIMIT >= total;
+  }
+
+  ["filtroUsuario", "filtroAccion", "filtroDesde", "filtroHasta"].forEach(id => {
+    document.getElementById(id).addEventListener("change", () => { offset = 0; cargar(); });
+  });
+  document.getElementById("btnAnterior").addEventListener("click", () => { offset = Math.max(0, offset - LIMIT); cargar(); });
+  document.getElementById("btnSiguiente").addEventListener("click", () => { offset += LIMIT; cargar(); });
+
+  cargarUsuarios();
+  cargar();
+})();
+</script>
+{% endblock %}

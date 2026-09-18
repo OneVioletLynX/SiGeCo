@@ -3,133 +3,226 @@
 
 {% block title %}Nosotros{% endblock %}
 
+{% block extra_css %}
+<style>
+  .nosotros-wrapper { max-width: 720px; }
+
+  .nosotros-card {
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .nosotros-card-header {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    margin-bottom: 1.75rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .nosotros-logo {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    background: var(--color-primary-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .nosotros-logo img { width: 100%; height: 100%; object-fit: contain; }
+  .nosotros-logo .material-icons { font-size: 2rem; color: var(--color-primary); }
+
+  .nosotros-titulo { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--text-title-color); }
+  .nosotros-subtitulo { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+
+  .nosotros-editar {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    text-decoration: none;
+    padding: 0.5rem 0.85rem;
+    border-radius: 8px;
+    border: 1.5px solid var(--border-color);
+    white-space: nowrap;
+  }
+  .nosotros-editar:hover { background: var(--background-hover); border-color: var(--color-primary); }
+  .nosotros-editar .material-icons { font-size: 1.05rem; }
+
+  .nosotros-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+
+  .nosotros-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin: 0 0 0.3rem;
+  }
+  .nosotros-valor { font-size: 0.95rem; color: var(--text-color); margin: 0 0 1.1rem; }
+  .nosotros-valor:last-child { margin-bottom: 0; }
+  .nosotros-valor a { color: var(--color-primary); text-decoration: none; }
+  .nosotros-valor a:hover { text-decoration: underline; }
+  .nosotros-valor.sin-configurar { color: var(--text-muted); font-style: italic; }
+
+  .nosotros-error {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--color-danger-light);
+    color: var(--color-danger);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+  }
+  .nosotros-error .material-icons { font-size: 1.2rem; }
+
+  .nosotros-ayuda-icono {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--color-info-light);
+    color: var(--color-info-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="table-wrapper" style="max-width: 720px;">
+<div class="nosotros-wrapper">
 
   <div class="form-header">
     <h1>Nosotros</h1>
   </div>
 
-  <!-- Card empresa -->
-  <div style="background:#fff; border:1px solid var(--border-color); border-radius:14px;
-              box-shadow:0 2px 10px rgba(0,0,0,0.06); padding:2rem; margin-bottom:1.5rem;">
+  <div id="nosotrosError" class="nosotros-error hidden">
+    <span class="material-icons">error_outline</span>
+    <span>No se pudo cargar la información del instituto. Verificá tu conexión y volvé a intentar.</span>
+  </div>
 
-    <div style="display:flex; align-items:center; gap:1.2rem; margin-bottom:1.75rem;
-                padding-bottom:1.25rem; border-bottom:1px solid var(--border-color);">
-      <div style="width:56px; height:56px; border-radius:12px; background:#e0f2fe;
-                  display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-        <span class="material-icons" style="font-size:2rem; color:#0369a1;">business</span>
+  <!-- Card institución -->
+  <div class="nosotros-card">
+
+    <div class="nosotros-card-header">
+      <div class="nosotros-logo">
+        <img src="{% static 'shared/assets/logoCentroUni.png' %}" alt="Logo del instituto"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <span class="material-icons" style="display:none;">business</span>
       </div>
       <div>
-        <h2 style="margin:0; font-size:1.2rem; font-weight:800; color:var(--text-title-color);">
-          Empresa Ejemplo S.A.
-        </h2>
-        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">
-          Desarrollo de software de gestión educativa
-        </p>
+        <h2 id="nombreInstituto" class="nosotros-titulo">Cargando…</h2>
+        <p class="nosotros-subtitulo">Sistema de Gestión y Control (SiGeCo)</p>
       </div>
+      <a id="linkEditarConfig" href="{% url 'usuarios_front:admin_config' %}" class="nosotros-editar hidden">
+        <span class="material-icons">edit</span> Editar
+      </a>
     </div>
 
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem;">
+    <div class="nosotros-grid">
 
       <div>
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Correo de contacto
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0 0 1.1rem;">
-          contacto@empresa.com
-        </p>
+        <p class="nosotros-label">Correo de contacto</p>
+        <p id="emailContacto" class="nosotros-valor">Cargando…</p>
 
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Teléfono
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0 0 1.1rem;">
-          +54 9 11 1234-5678
-        </p>
+        <p class="nosotros-label">Teléfono</p>
+        <p id="telefonoContacto" class="nosotros-valor">Cargando…</p>
 
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Sitio web
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0;">
-          www.empresa.com
-        </p>
+        <p class="nosotros-label">Sitio web</p>
+        <p id="sitioWebContacto" class="nosotros-valor">Cargando…</p>
       </div>
 
       <div>
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Dirección
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0 0 1.1rem;">
-          Av. Ejemplo 1234, Ciudad, Argentina
-        </p>
+        <p class="nosotros-label">Dirección</p>
+        <p id="direccionContacto" class="nosotros-valor">Cargando…</p>
 
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Año de fundación
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0 0 1.1rem;">
-          2025
-        </p>
-
-        <p style="font-size:0.75rem; font-weight:700; text-transform:uppercase;
-                  letter-spacing:0.05em; color:var(--text-muted); margin:0 0 0.3rem;">
-          Versión del sistema
-        </p>
-        <p style="font-size:0.95rem; color:var(--text-color); margin:0;">
-          SiGeCo v1.0
-        </p>
+        <p class="nosotros-label">Versión del sistema</p>
+        <p class="nosotros-valor">SiGeCo v1.0</p>
       </div>
 
     </div>
   </div>
 
-  <!-- Card desarrolladores -->
-  <div style="background:#fff; border:1px solid var(--border-color); border-radius:14px;
-              box-shadow:0 2px 10px rgba(0,0,0,0.06); padding:2rem;">
-
-    <h3 style="font-size:0.82rem; font-weight:700; text-transform:uppercase;
-               letter-spacing:0.05em; color:var(--text-muted); margin:0 0 1rem;">
-      Equipo de desarrollo
-    </h3>
-
-    <div style="display:flex; flex-direction:column; gap:0.75rem;">
-
-      <div style="display:flex; align-items:center; gap:0.9rem;">
-        <div style="width:38px; height:38px; border-radius:50%; background:#ede9fe;
-                    display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-          <span class="material-icons" style="font-size:1.2rem; color:#7c3aed;">person</span>
-        </div>
-        <div>
-          <p style="margin:0; font-size:0.92rem; font-weight:700; color:var(--text-color);">
-            Nombre Apellido
-          </p>
-          <p style="margin:0; font-size:0.8rem; color:var(--text-muted);">
-            Desarrollador — desarrollador@empresa.com
-          </p>
-        </div>
+  <!-- Card ayuda / soporte -->
+  <div class="nosotros-card">
+    <div class="nosotros-card-header" style="margin-bottom:0; padding-bottom:0; border-bottom:none;">
+      <div class="nosotros-ayuda-icono">
+        <span class="material-icons">support_agent</span>
       </div>
-
-      <div style="display:flex; align-items:center; gap:0.9rem;">
-        <div style="width:38px; height:38px; border-radius:50%; background:#ede9fe;
-                    display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-          <span class="material-icons" style="font-size:1.2rem; color:#7c3aed;">person</span>
-        </div>
-        <div>
-          <p style="margin:0; font-size:0.92rem; font-weight:700; color:var(--text-color);">
-            Nombre Apellido
-          </p>
-          <p style="margin:0; font-size:0.8rem; color:var(--text-muted);">
-            Desarrollador — desarrollador@empresa.com
-          </p>
-        </div>
+      <div>
+        <h2 class="nosotros-titulo" style="font-size:1.05rem;">¿Necesitás ayuda?</h2>
+        <p class="nosotros-subtitulo">
+          Para dudas o problemas con el sistema, escribí a
+          <span id="ayudaEmailWrapper" class="hidden"><a id="ayudaEmailLink" href="#">este correo</a>.</span>
+          <span id="ayudaEmailFallback">el correo de contacto del instituto (ver arriba).</span>
+        </p>
       </div>
-
     </div>
   </div>
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(async function () {
+  const metaApi = document.querySelector('meta[name="api-base"]');
+  const BASE_API =
+    (window.API_BASE && String(window.API_BASE).trim()) ||
+    (metaApi ? metaApi.content.trim() : "") ||
+    "http://127.0.0.1:8000";
+
+  const rol = localStorage.getItem("sigeco_rol");
+  if (rol === "ADMIN") {
+    document.getElementById("linkEditarConfig").classList.remove("hidden");
+  }
+
+  function setValor(id, valor) {
+    const el = document.getElementById(id);
+    if (valor) {
+      el.textContent = valor;
+      el.classList.remove("sin-configurar");
+    } else {
+      el.textContent = "Sin configurar";
+      el.classList.add("sin-configurar");
+    }
+  }
+
+  try {
+    const resp = await fetch(`${BASE_API}/config/api/`);
+    if (!resp.ok) throw new Error("respuesta no OK");
+    const data = await resp.json();
+
+    document.getElementById("nombreInstituto").textContent = data.nombre || "Centro Universitario";
+    setValor("emailContacto",     data.email_contacto);
+    setValor("telefonoContacto",  data.telefono);
+    setValor("sitioWebContacto",  data.sitio_web);
+    setValor("direccionContacto", data.direccion);
+
+    if (data.email_contacto) {
+      document.getElementById("ayudaEmailLink").href = `mailto:${data.email_contacto}`;
+      document.getElementById("ayudaEmailWrapper").classList.remove("hidden");
+      document.getElementById("ayudaEmailFallback").classList.add("hidden");
+    }
+  } catch (err) {
+    console.error("No se pudo cargar /config/api/:", err);
+    document.getElementById("nombreInstituto").textContent = "Centro Universitario";
+    ["emailContacto", "telefonoContacto", "sitioWebContacto", "direccionContacto"].forEach(id => setValor(id, null));
+    document.getElementById("nosotrosError").classList.remove("hidden");
+  }
+})();
+</script>
 {% endblock %}

@@ -32,7 +32,7 @@ class Carrera(models.Model):
 
     id_estado = models.ForeignKey(
         Estado,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         default=1,
         related_name="carreras"
     )
@@ -63,7 +63,7 @@ class CarreraCursada(models.Model):
 
     id_estado = models.ForeignKey(
         Estado,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         default=1,
         db_column="id_estado_id",
         related_name="carreras_cursadas"

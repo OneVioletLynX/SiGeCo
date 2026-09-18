@@ -110,10 +110,12 @@ class EstadoDetail(APIView):
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def delete(self, request, pk):
-        estado = get_object_or_404(Estado, pk=pk)
-        estado.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    # Sin DELETE a propósito: `Estado` es una tabla compartida entre Carrera y
+    # CarreraCursada (el estado de la carrera en sí Y el estado de cada
+    # alumno cursándola). Borrar un estado en uso arrastraría en cascada
+    # todas las carreras y cursadas que lo referencian — nada de la UI llama
+    # a este endpoint, así que se saca directamente en vez de dejarlo
+    # expuesto sin ninguna protección.
 
 
 # ============================================================================

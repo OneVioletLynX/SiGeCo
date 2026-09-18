@@ -32,10 +32,10 @@ from ctacte.views import (
 from mensajes.views import MensajeListCreate, MensajeDetail
 
 # Reportes
-from reportes.views import seccion_contabilidad, seccion_alumnos, seccion_admin, generar_pdf_alumnos, generar_pdf_bonos_por_carrera, preview_bonos_por_carrera, bonos_matriz_view, preview_demografico, generar_pdf_demografico
+from reportes.views import seccion_contabilidad, seccion_alumnos, seccion_admin, generar_pdf_alumnos, generar_pdf_bonos_por_carrera, preview_bonos_por_carrera, bonos_matriz_view, preview_demografico, generar_pdf_demografico, preview_recaudacion, generar_pdf_recaudacion, log_export_estadisticas
 
 # Auditoría
-from auditoria.views import lista_auditoria
+from auditoria.views import lista_auditoria, lista_logs
 
 
 def redirigir_al_frontend(request):
@@ -117,9 +117,13 @@ urlpatterns = [
     path('api/bonos_matriz/', bonos_matriz_view, name='bonos_matriz'),
     path('api/preview_demografico/', preview_demografico, name='preview_demografico'),
     path('api/generar_pdf_demografico/', generar_pdf_demografico, name='generar_pdf_demografico'),
+    path('api/preview_recaudacion/', preview_recaudacion, name='preview_recaudacion'),
+    path('api/generar_pdf_recaudacion/', generar_pdf_recaudacion, name='generar_pdf_recaudacion'),
+    path('api/estadisticas/log-export/', log_export_estadisticas, name='log_export_estadisticas'),
 
-    # Auditoría
+    # Auditoría / Logs (solo ADMIN, ver ENDPOINT_SECCION en backend/permisos.py)
     path('api/auditoria/', lista_auditoria, name='auditoria-lista'),
+    path('api/logs/', lista_logs, name='logs-lista'),
     # Mensajes
     path('api/mensajes/', MensajeListCreate.as_view(), name='api-mensajes'),
     path('api/mensajes/<int:pk>/', MensajeDetail.as_view(), name='api-mensajes-detail'),

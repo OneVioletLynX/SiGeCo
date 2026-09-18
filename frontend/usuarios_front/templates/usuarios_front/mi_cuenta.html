@@ -1,0 +1,93 @@
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block title %}Mi Cuenta{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="table-wrapper">
+
+  <div class="admin-header">
+    <div>
+      <h2>Mi Cuenta</h2>
+      <p>Tus datos y la contraseña de acceso</p>
+    </div>
+  </div>
+
+  <div class="cuenta-card">
+    <div class="cuenta-avatar" id="cuentaAvatar">—</div>
+
+    <div class="cuenta-campo">
+      <div class="label">Nombre completo</div>
+      <div class="valor" id="cuentaNombre">—</div>
+    </div>
+    <div class="cuenta-campo">
+      <div class="label">Usuario</div>
+      <div class="valor" id="cuentaUsername">—</div>
+    </div>
+    <div class="cuenta-campo">
+      <div class="label">Email</div>
+      <div class="valor" id="cuentaEmail">—</div>
+    </div>
+    <div class="cuenta-campo">
+      <div class="label">Rol</div>
+      <div class="valor"><span class="badge-rol" id="cuentaRolBadge">—</span></div>
+    </div>
+
+    <hr>
+
+    <button class="button-predeterminado" id="btnCambiarPassword">
+      <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">lock_reset</span>
+      Cambiar contraseña
+    </button>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin-top:0.6rem;">
+      Te vamos a mandar un link por email para confirmar el cambio.
+    </p>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const API = "http://127.0.0.1:8000/usuarios/api/mi-cuenta/";
+  const rolDisplay = { ADMIN: "Administrador", SECRETARIA: "Secretaria", COORDINADOR: "Coordinador" };
+
+  async function cargar() {
+    const resp = await authFetch(API);
+    if (!resp || !resp.ok) return;
+    const u = await resp.json();
+
+    document.getElementById("cuentaAvatar").textContent = `${u.nombre[0] || ''}${u.apellido[0] || ''}`;
+    document.getElementById("cuentaNombre").textContent = `${u.nombre} ${u.apellido}`;
+    document.getElementById("cuentaUsername").textContent = u.username;
+    document.getElementById("cuentaEmail").textContent = u.email || "Sin configurar";
+
+    const badge = document.getElementById("cuentaRolBadge");
+    badge.textContent = rolDisplay[u.rol] || u.rol;
+    badge.classList.add("badge-" + u.rol);
+  }
+
+  document.getElementById("btnCambiarPassword").addEventListener("click", async () => {
+    const btn = document.getElementById("btnCambiarPassword");
+    btn.disabled = true;
+    try {
+      const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/password/solicitar-cambio/", { method: "POST" });
+      if (!resp) return;
+      const data = await resp.json();
+      showAlert(data.mensaje || data.error || "Listo.", resp.ok ? "success" : "error");
+    } catch {
+      showAlert("Error de conexión.", "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  cargar();
+})();
+</script>
+{% endblock %}

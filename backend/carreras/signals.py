@@ -15,6 +15,7 @@ def generar_cuota_inscripcion(sender, instance, created, **kwargs):
 
     try:
         from ctacte.models import Cuota, MesPago, EstadoCuota
+        from valores.models import Concepto, Valor
         from datetime import date
 
         mes_inscripcion  = MesPago.objects.filter(id_mes=1).first()
@@ -25,6 +26,21 @@ def generar_cuota_inscripcion(sender, instance, created, **kwargs):
 
         anio = instance.anio_ingreso or date.today().year
 
+        # Importe real vigente de "Inscripcion" para esta carrera — antes
+        # quedaba siempre en $0 acá y solo se corregía recién al momento de
+        # pagar (actualizarImporteAuto en cobros.js), mostrando $0 en la
+        # cuota pendiente mientras tanto.
+        importe = 0
+        concepto_insc = Concepto.objects.filter(descripcion__iexact="Inscripcion").first()
+        if concepto_insc:
+            valor = (
+                Valor.objects.filter(id_carrera=instance.carrera, id_concepto=concepto_insc)
+                .order_by("-fecha_inicio")
+                .first()
+            )
+            if valor:
+                importe = valor.importe
+
         Cuota.objects.get_or_create(
             alumno=instance.alumno,
             carrera=instance.carrera,
@@ -32,7 +48,7 @@ def generar_cuota_inscripcion(sender, instance, created, **kwargs):
             anio=anio,
             defaults={
                 "estado":  estado_pendiente,
-                "importe": 0,
+                "importe": importe,
             }
         )
 

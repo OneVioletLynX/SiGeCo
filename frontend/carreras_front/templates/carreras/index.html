@@ -15,67 +15,26 @@
     <h1>Carreras</h1>
   </div>
 
-  <!-- Buscador + botón -->
+  <!-- Buscador + filtro + botón -->
   <div class="filter-container" id="barraBusqueda" style="justify-content: space-between;">
-    <div>
-      <label for="buscadorCarrera">Buscar</label>
-      <input type="text" id="buscadorCarrera" class="form-control" placeholder="Nombre de carrera" style="width:260px;">
+    <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+      <div>
+        <label for="buscadorCarrera">Buscar</label>
+        <input type="text" id="buscadorCarrera" class="form-control" placeholder="Nombre de carrera" style="width:260px;">
+      </div>
+      <div>
+        <label for="filtroEstadoCarrera">Estado</label>
+        <select id="filtroEstadoCarrera" class="form-control">
+          <option value="all">Todos</option>
+          <option value="Activo" selected>Activo</option>
+          <option value="Inactivo">Inactivo</option>
+        </select>
+      </div>
     </div>
     <button class="button-predeterminado" id="btnNuevaCarrera" style="align-self:flex-end;">
       <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
       Nueva Carrera
     </button>
-  </div>
-
-  <!-- Formulario inline (oculto por defecto) -->
-  <div id="seccionFormCarrera" style="display:none; margin-bottom:1.5rem;">
-    <div class="carrera-form-card">
-
-      <div class="carrera-form-header">
-        <h2 id="formCarreraTitle">Nueva Carrera</h2>
-      </div>
-
-      <form id="formCarrera">
-        {% csrf_token %}
-        <input type="hidden" id="carreraId">
-        <input type="hidden" id="colorCarrera">
-
-        <div class="form-field">
-          <label for="descripcion">Nombre *</label>
-          <input type="text" id="descripcion" placeholder="Ej: Tecnicatura en Informática">
-          <span class="error-msg" id="error-descripcion"></span>
-        </div>
-
-        <div class="form-field">
-          <label>Color identificador</label>
-          <div class="color-picker" id="colorPicker"></div>
-          <div class="chip-preview">
-            <span class="chip-demo">
-              <span class="dot"></span>
-              Carrera ejemplo
-            </span>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-field">
-            <label for="inscripcion">Inscripción *</label>
-            <input type="number" id="inscripcion" placeholder="0" min="0">
-            <span class="error-msg" id="error-inscripcion"></span>
-          </div>
-          <div class="form-field">
-            <label for="cuota">Cuota mensual *</label>
-            <input type="number" id="cuota" placeholder="0" min="0">
-            <span class="error-msg" id="error-cuota"></span>
-          </div>
-        </div>
-
-        <div class="carrera-form-footer">
-          <button type="button" class="btn-cancelar" id="btnCancelarForm">Cancelar</button>
-          <button type="submit" class="btn-guardar-modal" id="btnGuardarCarrera">Guardar</button>
-        </div>
-      </form>
-    </div>
   </div>
 
   <!-- Tabla -->
@@ -86,6 +45,7 @@
         <th>Estado</th>
         <th>Cuota</th>
         <th>Inscripción</th>
+        <th>Alumnos</th>
         <th class="acciones-col">Acciones</th>
       </tr>
     </thead>
@@ -94,41 +54,108 @@
 
 </div>
 
-<!-- Modal confirmación dar de baja carrera -->
-<div id="modalBajaCarrera" class="historial-overlay hidden">
-  <div class="historial-dialog" style="max-width:420px;">
-    <div class="historial-header">
-      <h2>Dar de baja la carrera</h2>
+<!-- Modal alta/edición de carrera (reusa .modal/.modal-content globales) -->
+<div id="modalCarrera" class="modal">
+  <div class="modal-content" style="padding:0; gap:0; max-width:520px;">
+    <div class="modal-header">
+      <div class="modal-title" id="formCarreraTitle">Nueva Carrera</div>
+      <button type="button" class="modal-close-btn" id="btnCerrarCarreraModal">&#x2715;</button>
+    </div>
+
+    <form id="formCarrera">
+      {% csrf_token %}
+      <input type="hidden" id="carreraId">
+      <input type="hidden" id="colorCarrera">
+
+      <div class="modal-body">
+
+        <p class="fieldset-title"><span class="material-icons">school</span> Datos básicos</p>
+        <div class="form-grid">
+          <div class="field form-col-full">
+            <label for="descripcion">Nombre <span class="required">*</span></label>
+            <input type="text" id="descripcion" placeholder="Ej: Tecnicatura en Informática">
+            <span class="error-msg" id="error-descripcion"></span>
+          </div>
+        </div>
+
+        <p class="fieldset-title"><span class="material-icons">payments</span> Precio</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="inscripcion">Inscripción <span class="required">*</span></label>
+            <input type="number" id="inscripcion" placeholder="0" min="0">
+            <span class="error-msg" id="error-inscripcion"></span>
+          </div>
+
+          <div class="field">
+            <label for="cuota">Cuota mensual <span class="required">*</span></label>
+            <input type="number" id="cuota" placeholder="0" min="0">
+            <span class="error-msg" id="error-cuota"></span>
+          </div>
+        </div>
+
+        <p class="fieldset-title"><span class="material-icons">palette</span> Identidad visual</p>
+        <div class="form-grid">
+          <div class="field form-col-full">
+            <div class="color-picker" id="colorPicker"></div>
+
+            <div class="color-custom-row hidden" id="colorCustomRow">
+              <input type="color" id="colorCustomPicker" value="#1E3A8A">
+              <input type="text" id="colorCustomHex" class="color-hex-input" placeholder="#1E3A8A" maxlength="7">
+            </div>
+
+            <div class="color-preview-wrap">
+              <span class="chip-demo">
+                <span class="dot"></span>
+                Nombre
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-cancel" id="btnCancelarForm">Cancelar</button>
+          <button type="submit" class="btn-guardar-modal" id="btnGuardarCarrera">Guardar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal confirmación dar de baja carrera (reusa .modal/.modal-content globales) -->
+<div id="modalBajaCarrera" class="modal">
+  <div class="modal-content" style="max-width:420px; padding:0; gap:0;">
+    <div class="modal-header">
+      <div class="modal-title">Dar de baja la carrera</div>
       <button class="modal-close-btn" id="btnCerrarBaja">&#x2715;</button>
     </div>
-    <div class="historial-body" style="padding:1.25rem 1.5rem 0.5rem;">
+    <div class="modal-body">
       <p style="margin:0 0 1.1rem; color:var(--text-color); font-size:0.95rem;">
         La carrera quedará <strong>inactiva</strong> y no podrán inscribirse nuevos alumnos.
         Los alumnos que ya están cursando seguirán generando cuotas normalmente.
       </p>
-      <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.9rem; color:var(--text-color);">
+      <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.9rem; color:var(--text-color); margin-bottom:1.25rem;">
         <input type="checkbox" id="checkInactivarAlumnos" style="margin-top:3px; cursor:pointer;">
         <span>
           Dar de baja también a los alumnos <strong>activos</strong> de esta carrera
           <br><span style="font-size:0.8rem; color:var(--text-muted);">Los alumnos egresados no se verán afectados.</span>
         </span>
       </label>
-    </div>
-    <div class="historial-header" style="border-top:1px solid var(--border-color); border-bottom:none; justify-content:flex-end; gap:0.6rem; padding:1rem 1.5rem;">
-      <button class="btn-cancelar" id="btnCancelarBaja">Cancelar</button>
-      <button class="btn-danger-confirm" id="btnConfirmarBaja">Confirmar baja</button>
+      <div class="modal-footer-actions">
+        <button class="btn-cancel" id="btnCancelarBaja">Cancelar</button>
+        <button class="btn-danger-confirm" id="btnConfirmarBaja">Confirmar baja</button>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- Modal historial de valores -->
-<div id="modalHistorial" class="historial-overlay hidden">
-  <div class="historial-dialog">
-    <div class="historial-header">
-      <h2 id="historialTitulo">Historial de valores</h2>
+<!-- Modal historial de valores (reusa .modal/.modal-content globales) -->
+<div id="modalHistorial" class="modal">
+  <div class="modal-content" style="padding:0; gap:0; max-width:680px;">
+    <div class="modal-header">
+      <div class="modal-title" id="historialTitulo">Historial de valores</div>
       <button class="modal-close-btn" id="btnCerrarHistorial">&#x2715;</button>
     </div>
-    <div class="historial-body">
+    <div class="modal-body">
       <div id="historialContent"></div>
     </div>
   </div>
@@ -137,5 +164,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/carreras.js' %}?v=5"></script>
+<script src="{% static 'shared/js/carreras.js' %}?v=6"></script>
 {% endblock %}

@@ -160,6 +160,9 @@ EMAIL_HOST_USER     = os.environ.get('EMAIL_HOST_USER',     '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL  = EMAIL_HOST_USER
 
+# Backup de la base de datos (Administración) — ruta al ejecutable mysqldump.
+MYSQLDUMP_PATH = os.environ.get('MYSQLDUMP_PATH', 'mysqldump')
+
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',

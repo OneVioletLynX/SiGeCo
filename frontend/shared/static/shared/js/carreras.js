@@ -5,7 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!getToken()) { logout(); return; }
 
   const API     = "http://127.0.0.1:8000/api";
-  const seccion = document.getElementById("seccionFormCarrera");
+  const modalCarrera = document.getElementById("modalCarrera");
   const form    = document.getElementById("formCarrera");
   const title   = document.getElementById("formCarreraTitle");
   const tabla   = document.getElementById("tabla-carreras");
@@ -29,34 +29,99 @@ document.addEventListener("DOMContentLoaded", () => {
   const hiddenColorInput = document.getElementById("colorCarrera");
   const chipPreview      = document.querySelector(".chip-demo");
   const nombreInput      = document.getElementById("descripcion");
+  const colorCustomRow    = document.getElementById("colorCustomRow");
+  const colorCustomPicker = document.getElementById("colorCustomPicker");
+  const colorCustomHex    = document.getElementById("colorCustomHex");
 
+  // Paleta rediseñada 2026-08-31: antes eran 10 tonos oscuros/apagados sin
+  // variedad de matiz (todo entre azul marino, verde botella y bordó). Ahora
+  // cubre toda la rueda de color en un tono medio-oscuro (buen contraste con
+  // texto blanco en los chips de Cobros/tabla) — ver sigeco.md.
   const COLORES_CARRERA = [
-    "#1E3A8A", "#0F766E", "#166534", "#7C2D12",
-    "#9A3412", "#0c1332", "#831843", "#1F2937",
-    "#374151", "#B91C1C",
+    "#2563EB", "#4F46E5", "#7C3AED", "#DB2777",
+    "#DC2626", "#EA580C", "#D97706", "#65A30D",
+    "#16A34A", "#0D9488", "#0891B2", "#475569",
   ];
+  const HEX_VALIDO = /^#[0-9A-Fa-f]{6}$/;
 
   let colorSeleccionado = COLORES_CARRERA[0];
+  // Estado explícito de "modo personalizado" — no se infiere de si
+  // colorSeleccionado está en la paleta, porque al hacer click en el swatch
+  // "+" el color de partida (el último seleccionado) suele SER uno de la
+  // paleta, y eso hacía que el swatch personalizado nunca quedara marcado.
+  let modoCustom = !COLORES_CARRERA.includes(colorSeleccionado);
 
   function renderColorPicker() {
     if (!colorPicker) return;
     colorPicker.innerHTML = "";
+
     COLORES_CARRERA.forEach(color => {
       const div = document.createElement("div");
       div.classList.add("color-option");
       div.style.backgroundColor = color;
       div.dataset.color = color;
-      if (color === colorSeleccionado) div.classList.add("selected");
-      div.addEventListener("click", () => {
-        document.querySelectorAll(".color-option").forEach(o => o.classList.remove("selected"));
-        div.classList.add("selected");
-        colorSeleccionado      = color;
-        if (hiddenColorInput) hiddenColorInput.value = color;
-        actualizarPreview();
-      });
+      div.title = color;
+      div.innerHTML = `<span class="material-icons">check</span>`;
+      if (!modoCustom && color === colorSeleccionado) div.classList.add("selected");
+      div.addEventListener("click", () => seleccionarColor(color, false));
       colorPicker.appendChild(div);
     });
+
+    // Swatch "Personalizado" — abre el selector nativo + campo hex para
+    // cualquier color fuera de la paleta curada.
+    const custom = document.createElement("div");
+    custom.classList.add("color-option", "color-custom-swatch");
+    custom.title = "Color personalizado";
+    if (modoCustom) {
+      custom.classList.add("selected");
+      custom.style.backgroundColor = colorSeleccionado;
+      custom.innerHTML = `<span class="material-icons">check</span>`;
+    } else {
+      custom.innerHTML = `<span class="material-icons">add</span>`;
+    }
+    custom.addEventListener("click", () => {
+      colorCustomPicker.value = colorSeleccionado;
+      colorCustomHex.value = colorSeleccionado;
+      colorCustomRow.classList.remove("hidden");
+      colorCustomHex.focus();
+      seleccionarColor(colorSeleccionado, true);
+    });
+    colorPicker.appendChild(custom);
+
+    colorCustomRow.classList.toggle("hidden", !modoCustom);
+    if (modoCustom) {
+      colorCustomPicker.value = colorSeleccionado;
+      colorCustomHex.value = colorSeleccionado;
+    }
   }
+
+  function seleccionarColor(color, esCustom) {
+    colorSeleccionado = color;
+    modoCustom = esCustom;
+    if (hiddenColorInput) hiddenColorInput.value = color;
+    renderColorPicker();
+    actualizarPreview();
+  }
+
+  colorCustomPicker?.addEventListener("input", e => {
+    colorCustomHex.value = e.target.value;
+    seleccionarColor(e.target.value, true);
+  });
+
+  colorCustomHex?.addEventListener("input", e => {
+    const val = e.target.value.trim();
+    if (HEX_VALIDO.test(val)) {
+      colorCustomPicker.value = val;
+      colorSeleccionado = val;
+      modoCustom = true;
+      if (hiddenColorInput) hiddenColorInput.value = val;
+      actualizarPreview();
+      // No se llama a renderColorPicker() acá para no perder el foco del
+      // input mientras se tipea — el swatch "Personalizado" se repinta
+      // recién al perder el foco.
+    }
+  });
+  colorCustomHex?.addEventListener("blur", () => renderColorPicker());
 
   function actualizarPreview() {
     const chip = document.querySelector(".chip-demo");
@@ -139,7 +204,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!carreras.length) {
       tabla.innerHTML = `
         <tr>
-          <td colspan="5" style="text-align:center;padding:3rem;color:var(--text-muted);">
+          <td colspan="6" style="text-align:center;padding:3rem;color:var(--text-muted);">
             <span class="material-icons" style="font-size:2.5rem;display:block;margin-bottom:0.5rem;opacity:0.4;">school</span>
             Sin carreras para mostrar.
           </td>
@@ -150,11 +215,18 @@ document.addEventListener("DOMContentLoaded", () => {
     carreras.forEach(carrera => {
       const esActivo = (carrera.estado_actual || "").toLowerCase() === "activo";
       const tr = document.createElement("tr");
+      const totalAlumnos = carrera.total_alumnos ?? 0;
+      const desgloseAlumnos = `${carrera.activos ?? 0} activos · ${carrera.finalizados ?? 0} finalizados · ${carrera.inactivos ?? 0} inactivos`;
       tr.innerHTML = `
         <td>${carrera.descripcion}</td>
         <td>${formatearChipEstado(carrera.estado_actual)}</td>
         <td>${formatearMoneda(carrera.cuota_vigente)}</td>
         <td>${formatearMoneda(carrera.inscripcion_vigente)}</td>
+        <td>
+          <a href="/alumnos/alumnos/?carrera=${carrera.id_carrera}" class="link-alumnos-carrera" title="${desgloseAlumnos}">
+            ${totalAlumnos} alumno${totalAlumnos === 1 ? "" : "s"}
+          </a>
+        </td>
         <td class="acciones-col">
           <div style="position:relative; display:inline-block;">
             <button class="btn-menu-carrera" data-id="${carrera.id_carrera}"
@@ -194,7 +266,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function cargarCarreras() {
     tabla.innerHTML = `
       <tr>
-        <td colspan="5" style="text-align:center;padding:2rem;color:var(--text-muted);">
+        <td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">
           Cargando...
         </td>
       </tr>`;
@@ -207,22 +279,26 @@ document.addEventListener("DOMContentLoaded", () => {
       filtrarYRender();
     } catch (error) {
       console.error("Error cargando carreras:", error);
-      tabla.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:2rem;color:#dc2626;">Error al cargar las carreras.</td></tr>`;
+      tabla.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:#dc2626;">Error al cargar las carreras.</td></tr>`;
     }
   }
 
   // ===========================
-  // BÚSQUEDA
+  // BÚSQUEDA + FILTRO POR ESTADO
   // ===========================
   function filtrarYRender() {
-    const q = (document.getElementById("buscadorCarrera")?.value || "").toLowerCase().trim();
-    const filtradas = q
-      ? todasLasCarreras.filter(c => c.descripcion.toLowerCase().includes(q))
-      : todasLasCarreras;
+    const q      = (document.getElementById("buscadorCarrera")?.value || "").toLowerCase().trim();
+    const estado = document.getElementById("filtroEstadoCarrera")?.value || "all";
+
+    let filtradas = todasLasCarreras;
+    if (q) filtradas = filtradas.filter(c => c.descripcion.toLowerCase().includes(q));
+    if (estado !== "all") filtradas = filtradas.filter(c => (c.estado_actual || "").toLowerCase() === estado.toLowerCase());
+
     renderTabla(filtradas);
   }
 
   document.getElementById("buscadorCarrera")?.addEventListener("input", filtrarYRender);
+  document.getElementById("filtroEstadoCarrera")?.addEventListener("change", filtrarYRender);
 
   // ===========================
   // MENÚ ⋮ — abrir/cerrar
@@ -282,7 +358,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnConfirmarBaja   = document.getElementById("btnConfirmarBaja");
 
   function cerrarModalBaja() {
-    modalBaja.classList.add("hidden");
+    modalBaja.style.display = "none";
     checkInactivar.checked = false;
     _bajaCarreraId     = null;
     _bajaCarreraActual = null;
@@ -306,7 +382,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!bajaId || bajaId === "null" || isNaN(bajaId)) return;
       _bajaCarreraId     = bajaId;
       _bajaCarreraActual = estadoActual;
-      modalBaja.classList.remove("hidden");
+      modalBaja.style.display = "flex";
     } else {
       // Reactivar → confirmación simple
       const reactivarId = btn.dataset.id;
@@ -359,27 +435,21 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ===========================
-  // FORM — abrir nueva
+  // FORM — abrir nueva (modal, mismo patrón que el resto de la app)
   // ===========================
-  function mostrarFormSoloForm() {
-    document.getElementById("barraBusqueda")?.style.setProperty("display", "none");
-    document.getElementById("sortableTable")?.style.setProperty("display", "none");
-    seccion.style.display = "block";
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
   function abrirFormNueva() {
-    if (!form || !seccion) return;
+    if (!form || !modalCarrera) return;
     form.reset();
     clearAllErrors();
     if (document.getElementById("carreraId")) document.getElementById("carreraId").value = "";
-    if (title) title.innerText = "Nueva Carrera";
+    if (title) title.textContent = "Nueva Carrera";
 
     colorSeleccionado = COLORES_CARRERA[0];
+    modoCustom = false;
     if (hiddenColorInput) hiddenColorInput.value = colorSeleccionado;
     renderColorPicker();
     actualizarPreview();
-    mostrarFormSoloForm();
+    modalCarrera.style.display = "flex";
     setTimeout(() => nombreInput?.focus(), 100);
   }
 
@@ -392,7 +462,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response) return;
       const carrera = await response.json();
 
-      if (!form || !seccion) return;
+      if (!form || !modalCarrera) return;
       form.reset();
       clearAllErrors();
       const elId  = document.getElementById("carreraId");
@@ -405,11 +475,12 @@ document.addEventListener("DOMContentLoaded", () => {
       if (elCuo) elCuo.value = carrera.cuota_vigente ?? "";
 
       colorSeleccionado = carrera.color || COLORES_CARRERA[0];
+      modoCustom = !COLORES_CARRERA.includes(colorSeleccionado);
       if (hiddenColorInput) hiddenColorInput.value = colorSeleccionado;
       renderColorPicker();
       actualizarPreview();
-      if (title) title.innerText = "Modificar Carrera";
-      mostrarFormSoloForm();
+      if (title) title.textContent = "Modificar Carrera";
+      modalCarrera.style.display = "flex";
       setTimeout(() => nombreInput?.focus(), 100);
 
     } catch (error) {
@@ -419,22 +490,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function cerrarForm() {
-    seccion.style.display = "none";
-    document.getElementById("barraBusqueda")?.style.removeProperty("display");
-    document.getElementById("sortableTable")?.style.removeProperty("display");
+    modalCarrera.style.display = "none";
     form.reset();
     clearAllErrors();
     isSubmitting = false;
   }
 
   // ===========================
-  // FORM — abrir/cerrar (botones, Escape)
+  // FORM — abrir/cerrar (botones, click afuera, Escape)
   // ===========================
   document.getElementById("btnNuevaCarrera")?.addEventListener("click", abrirFormNueva);
   document.getElementById("btnCancelarForm")?.addEventListener("click", cerrarForm);
+  document.getElementById("btnCerrarCarreraModal")?.addEventListener("click", cerrarForm);
+  modalCarrera?.addEventListener("click", e => { if (e.target === modalCarrera) cerrarForm(); });
 
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && seccion.style.display !== "none") cerrarForm();
+    if (e.key === "Escape" && modalCarrera.style.display === "flex") cerrarForm();
   });
 
   // ===========================
@@ -523,7 +594,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const historialTitulo  = document.getElementById("historialTitulo");
 
   function cerrarHistorial() {
-    modalHistorial.classList.add("hidden");
+    modalHistorial.style.display = "none";
   }
 
   document.getElementById("btnCerrarHistorial")?.addEventListener("click", cerrarHistorial);
@@ -531,7 +602,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === modalHistorial) cerrarHistorial();
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && !modalHistorial.classList.contains("hidden")) cerrarHistorial();
+    if (e.key === "Escape" && modalHistorial.style.display !== "none") cerrarHistorial();
   });
 
   document.addEventListener("click", async e => {
@@ -543,7 +614,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const nombre = btn.dataset.nombre;
     historialTitulo.textContent = `Historial de valores — ${nombre}`;
     historialContent.innerHTML  = `<p class="historial-empty">Cargando...</p>`;
-    modalHistorial.classList.remove("hidden");
+    modalHistorial.style.display = "flex";
 
     try {
       const resp = await authFetch(`${API}/valores/?id_carrera=${id}`);

@@ -325,7 +325,8 @@
         contenedor.innerHTML = `<div class="feed-empty">No se pudo cargar la actividad.</div>`;
         return;
       }
-      const registros = await resp.json();
+      const data = await resp.json();
+      const registros = data.resultados || [];
 
       if (!registros.length) {
         contenedor.innerHTML = `<div class="feed-empty">Sin actividad registrada aún.</div>`;

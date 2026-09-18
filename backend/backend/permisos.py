@@ -27,12 +27,16 @@ ENDPOINT_SECCION = {
     '/ctacte/registrar-pago/': 'cobros',   # ← solo esta ruta de ctacte es cobros
     '/ctacte/pagos/':          'cobros',
     '/ctacte/pendientes/':     'cobros',
+    '/ctacte/resumen-hoy/':    'cobros',
     '/api/pago':               'cobros',
     '/api/alumnos':            'alumnos',
     '/api/carreras':           'carreras',
     '/api/mensajes':           'mensajes',
     '/api/seccion':            'reportes',
     '/api/generar_pdf':        'reportes',
+    '/api/estadisticas':       'estadisticas',
+    '/api/auditoria':          'administracion',
+    '/api/logs':               'administracion',
 }
 
 def tiene_permiso(rol, seccion):

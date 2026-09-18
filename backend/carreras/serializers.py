@@ -40,10 +40,21 @@ class CarreraSerializer(serializers.ModelSerializer):
         ]
 
     # -------------------------------------------------------
+    # Nombre único (antes no se validaba en ningún lado)
+    # -------------------------------------------------------
+    def validate_descripcion(self, value):
+        qs = Carrera.objects.filter(descripcion__iexact=value.strip())
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Ya existe una carrera con ese nombre.")
+        return value
+
+    # -------------------------------------------------------
     # Obtener valores vigentes (usa fecha_inicio en lugar de modificacion)
     # -------------------------------------------------------
     def get_inscripcion_vigente(self, obj):
-        concepto = Concepto.objects.filter(descripcion__iexact="Inscripción").first()
+        concepto = Concepto.objects.filter(descripcion__iexact="Inscripcion").first()
         if not concepto:
             return None
         valor = Valor.objects.filter(id_carrera=obj, id_concepto=concepto).order_by("-fecha_inicio").first()
@@ -65,7 +76,7 @@ class CarreraSerializer(serializers.ModelSerializer):
         carrera = Carrera.objects.create(**validated_data)
 
         concepto_insc, _ = Concepto.objects.get_or_create(
-            descripcion__iexact="Inscripción", defaults={"descripcion": "Inscripción"}
+            descripcion__iexact="Inscripcion", defaults={"descripcion": "Inscripcion"}
         )
         concepto_cuota, _ = Concepto.objects.get_or_create(
             descripcion__iexact="Importe cuota", defaults={"descripcion": "Importe cuota"}
@@ -89,32 +100,45 @@ class CarreraSerializer(serializers.ModelSerializer):
         return carrera
 
     # -------------------------------------------------------
-    # Actualizar carrera (si cambian valores, se crea nuevo registro Valor)
+    # Actualizar carrera — solo crea un Valor nuevo si el importe
+    # realmente cambió (antes: el form siempre manda inscripcion/cuota,
+    # así que cualquier edición —hasta cambiar solo el color— insertaba
+    # 2 filas "fantasma" en el historial con la fecha de hoy y el mismo
+    # importe de antes). Al crear el nuevo vigente, se cierra el anterior
+    # con fecha_fin (antes quedaba siempre en null, sin usar).
     # -------------------------------------------------------
     def update(self, instance, validated_data):
         inscripcion = validated_data.pop("inscripcion", None)
         cuota = validated_data.pop("cuota", None)
         instance = super().update(instance, validated_data)
 
-        concepto_insc = Concepto.objects.filter(descripcion__iexact="Inscripción").first()
+        concepto_insc = Concepto.objects.filter(descripcion__iexact="Inscripcion").first()
         concepto_cuota = Concepto.objects.filter(descripcion__iexact="Importe cuota").first()
 
-        if inscripcion is not None and concepto_insc:
-            Valor.objects.create(
-                id_carrera=instance,
-                id_concepto=concepto_insc,
-                fecha_inicio=timezone.now(),
-                importe=inscripcion,
-            )
-        if cuota is not None and concepto_cuota:
-            Valor.objects.create(
-                id_carrera=instance,
-                id_concepto=concepto_cuota,
-                fecha_inicio=timezone.now(),
-                importe=cuota,
-            )
+        self._actualizar_valor_si_cambio(instance, concepto_insc, inscripcion)
+        self._actualizar_valor_si_cambio(instance, concepto_cuota, cuota)
 
         return instance
+
+    def _actualizar_valor_si_cambio(self, carrera, concepto, importe_nuevo):
+        if importe_nuevo is None or not concepto:
+            return
+
+        vigente = Valor.objects.filter(id_carrera=carrera, id_concepto=concepto).order_by("-fecha_inicio").first()
+        if vigente and vigente.importe == importe_nuevo:
+            return  # sin cambios reales — no ensuciar el historial
+
+        ahora = timezone.now()
+        if vigente and not vigente.fecha_fin:
+            vigente.fecha_fin = ahora.date()
+            vigente.save(update_fields=["fecha_fin"])
+
+        Valor.objects.create(
+            id_carrera=carrera,
+            id_concepto=concepto,
+            fecha_inicio=ahora,
+            importe=importe_nuevo,
+        )
 
     # -------------------------------------------------------
     # Contadores de alumnos por estado

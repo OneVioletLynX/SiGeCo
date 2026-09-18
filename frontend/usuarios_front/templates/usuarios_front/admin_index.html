@@ -1,0 +1,90 @@
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block title %}Administración{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="table-wrapper">
+
+  <div class="admin-header">
+    <div>
+      <h2>Administración</h2>
+      <p>Usuarios, configuración y auditoría del sistema</p>
+    </div>
+  </div>
+
+  <div class="admin-stats-row" id="statsRow">
+    <div class="admin-stat"><div class="valor" id="statTotal">—</div><div class="label">Usuarios totales</div></div>
+    <div class="admin-stat"><div class="valor" id="statAdmin">—</div><div class="label">Administradores</div></div>
+    <div class="admin-stat"><div class="valor" id="statSecretaria">—</div><div class="label">Secretarias</div></div>
+    <div class="admin-stat"><div class="valor" id="statCoordinador">—</div><div class="label">Coordinadores</div></div>
+  </div>
+
+  <div class="admin-cards-grid">
+    <a href="{% url 'usuarios_front:admin_usuarios' %}" class="admin-card">
+      <div class="admin-card-icon"><span class="material-icons">group</span></div>
+      <div class="admin-card-body">
+        <h3>Usuarios</h3>
+        <p>Alta, baja y edición de cuentas de acceso al sistema.</p>
+      </div>
+      <span class="material-icons admin-card-arrow">chevron_right</span>
+    </a>
+
+    <a href="{% url 'usuarios_front:admin_config' %}" class="admin-card">
+      <div class="admin-card-icon" style="background:var(--color-success-light); color:var(--color-success-dark);"><span class="material-icons">settings</span></div>
+      <div class="admin-card-body">
+        <h3>Configuración</h3>
+        <p>Nombre, color y datos de contacto del instituto. Backup de la base de datos.</p>
+      </div>
+      <span class="material-icons admin-card-arrow">chevron_right</span>
+    </a>
+
+    <a href="{% url 'usuarios_front:admin_auditoria' %}" class="admin-card">
+      <div class="admin-card-icon" style="background:var(--color-warning-light); color:var(--color-warning);"><span class="material-icons">history</span></div>
+      <div class="admin-card-body">
+        <h3>Auditoría</h3>
+        <p>Historial completo de altas, modificaciones y bajas, filtrable por usuario y fecha.</p>
+      </div>
+      <span class="material-icons admin-card-arrow">chevron_right</span>
+    </a>
+
+    <a href="{% url 'usuarios_front:admin_logs' %}" class="admin-card">
+      <div class="admin-card-icon" style="background:var(--color-info-light); color:var(--color-info-dark);"><span class="material-icons">receipt_long</span></div>
+      <div class="admin-card-body">
+        <h3>Logs</h3>
+        <p>Registro de envíos y generaciones de Mensajería, Estadísticas y Reportes.</p>
+      </div>
+      <span class="material-icons admin-card-arrow">chevron_right</span>
+    </a>
+
+    <a href="{% url 'usuarios_front:admin_permisos' %}" class="admin-card">
+      <div class="admin-card-icon" style="background:var(--color-danger-light); color:var(--color-danger);"><span class="material-icons">shield</span></div>
+      <div class="admin-card-body">
+        <h3>Permisos por rol</h3>
+        <p>Qué puede hacer cada rol del sistema (solo lectura).</p>
+      </div>
+      <span class="material-icons admin-card-arrow">chevron_right</span>
+    </a>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(async function () {
+  const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/usuarios/");
+  if (!resp || !resp.ok) return;
+  const usuarios = await resp.json();
+
+  document.getElementById("statTotal").textContent = usuarios.length;
+  document.getElementById("statAdmin").textContent = usuarios.filter(u => u.rol === "ADMIN").length;
+  document.getElementById("statSecretaria").textContent = usuarios.filter(u => u.rol === "SECRETARIA").length;
+  document.getElementById("statCoordinador").textContent = usuarios.filter(u => u.rol === "COORDINADOR").length;
+})();
+</script>
+{% endblock %}

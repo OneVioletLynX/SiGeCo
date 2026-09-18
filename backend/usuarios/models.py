@@ -33,6 +33,13 @@ class Usuario(models.Model):
     creado      = models.DateTimeField(default=timezone.now)
     actualizado = models.DateTimeField(default=timezone.now)
 
+    # Se embebe como claim en cada JWT. Incrementarlo invalida todos los
+    # tokens ya emitidos para este usuario (ver UsuarioJWTAuthentication) —
+    # es el mecanismo de "forzar cierre de sesión" y también se usa al
+    # cambiar la contraseña (propia o por reseteo) para cerrar cualquier
+    # sesión vieja automáticamente.
+    sesion_version = models.PositiveIntegerField(default=1)
+
     class Meta:
         db_table            = 'usuarios_usuario'
         managed             = False

@@ -1,24 +1,30 @@
-from django.shortcuts import render, redirect, get_object_or_404
+import subprocess
+
+from django.conf import settings
+from django.shortcuts import get_object_or_404
 from django.contrib.auth.hashers import check_password, make_password
-from django.contrib import messages
 from django.views.decorators.csrf import csrf_exempt
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from rest_framework import status
+from rest_framework.permissions import IsAuthenticated, AllowAny
 import json
 
 from .models import Usuario, ROLES
-from backend.permisos import get_permisos
-from backend.permissions import TienePermisoRol
+from .password_reset import generar_token, validar_token
+from backend.permisos import get_permisos, PERMISOS_POR_ROL
 from auditoria.models import registrar
+from mensajes.enviar_correo import enviar_correo
 
 # Intentos máximos de login por IP antes de bloquear
 MAX_INTENTOS  = 5
 BLOQUEO_SEG   = 300  # 5 minutos
+
+FRONTEND_URL = "http://127.0.0.1:8001"
 
 
 # ========================================================
@@ -77,6 +83,7 @@ def api_login(request):
     refresh["usuario_nombre"] = usuario.nombre
     refresh["rol"]            = usuario.rol
     refresh["permisos"]       = get_permisos(usuario.rol)
+    refresh["sesion_version"] = usuario.sesion_version
 
     return JsonResponse({
         "status":   "ok",
@@ -85,139 +92,6 @@ def api_login(request):
         "permisos": get_permisos(usuario.rol),
         "access":   str(refresh.access_token),
         "refresh":  str(refresh),
-    })
-
-
-# ========================================================
-# LOGIN HTML (admin backend :8000)
-# ========================================================
-def login_view(request):
-    if request.session.get("usuario_id"):
-        if request.session.get("rol") == "ADMIN":
-            return redirect("usuarios:admin_dashboard")
-        return redirect("http://127.0.0.1:8001/inicio")
-
-    if request.method == "POST":
-        username = request.POST.get("username", "").strip()
-        password = request.POST.get("password")
-        print("USERNAME:", username)
-        print("PASSWORD:", password[:3])
-        try:
-            usuario = Usuario.objects.get(username__iexact=username)
-            print("USUARIO ENCONTRADO:", usuario.rol)
-            print("CHECK:", check_password(password, usuario.password_hash))
-            if check_password(password, usuario.password_hash):
-                request.session["usuario_id"]     = usuario.id
-                request.session["usuario_nombre"] = usuario.nombre
-                request.session["rol"]            = usuario.rol
-                if usuario.rol == "ADMIN":
-                    return redirect("usuarios:admin_dashboard")
-                else:
-                    return redirect("http://127.0.0.1:8001/inicio")
-            messages.error(request, "Contraseña incorrecta")
-        except Usuario.DoesNotExist:
-            messages.error(request, "Usuario no encontrado")
-
-    return render(request, "usuarios/login.html")
-
-
-# ========================================================
-# LOGOUT
-# ========================================================
-def logout_view(request):
-    request.session.flush()
-    return redirect("http://127.0.0.1:8001/")
-
-
-# ========================================================
-# ADMIN DASHBOARD
-# ========================================================
-def admin_dashboard(request):
-    if request.session.get("rol") != "ADMIN":
-        return redirect("usuarios:login")
-
-    if request.method == "POST":
-        accion = request.POST.get("accion")
-
-        if accion == "crear":
-            nombre   = request.POST.get("nombre")
-            apellido = request.POST.get("apellido")
-            username = request.POST.get("username", "").strip().lower()
-            password = request.POST.get("password")
-            rol      = request.POST.get("rol", "SECRETARIA")
-
-            if Usuario.objects.filter(username__iexact=username).exists():
-                messages.error(request, f"El usuario '{username}' ya existe.")
-            else:
-                Usuario.objects.create(
-                    nombre=nombre,
-                    apellido=apellido,
-                    username=username,
-                    password_hash=make_password(password),
-                    rol=rol,
-                )
-                messages.success(request, f"Usuario '{username}' creado como {rol}.")
-
-        elif accion == "editar":
-            user_id  = request.POST.get("user_id")
-            usuario  = get_object_or_404(Usuario, pk=user_id)
-            usuario.nombre   = request.POST.get("nombre")
-            usuario.apellido = request.POST.get("apellido")
-            usuario.username = request.POST.get("username", "").strip().lower()
-            usuario.rol      = request.POST.get("rol", usuario.rol)
-            new_pass = request.POST.get("password")
-            if new_pass:
-                usuario.password_hash = make_password(new_pass)
-            usuario.save()
-            messages.success(request, "Usuario actualizado.")
-
-        elif accion == "eliminar":
-            user_id = request.POST.get("user_id")
-            usuario = get_object_or_404(Usuario, pk=user_id)
-            usuario.delete()
-            messages.success(request, "Usuario eliminado.")
-
-        return redirect("usuarios:admin_dashboard")
-
-    from auditoria.models import RegistroAuditoria
-    from config.models import ConfigInstituto
-    import re as _re
-
-    # Config POST
-    if request.method == "POST" and request.POST.get("accion") == "config":
-        nombre         = request.POST.get("nombre", "").strip()
-        color_primario = request.POST.get("color_primario", "").strip()
-        if not nombre:
-            messages.error(request, "El nombre no puede estar vacío.")
-        elif not _re.match(r'^#[0-9A-Fa-f]{6}$', color_primario):
-            messages.error(request, "Color inválido. Debe ser hexadecimal, ej: #053D4E")
-        else:
-            cfg = ConfigInstituto.get()
-            cfg.nombre         = nombre
-            cfg.color_primario = color_primario
-            cfg.save(update_fields=["nombre", "color_primario"])
-            messages.success(request, "Configuración guardada correctamente.")
-        return redirect("usuarios:admin_dashboard")
-
-    usuarios = Usuario.objects.exclude(rol="ADMIN").order_by("-creado")
-
-    # Última actividad por usuario
-    usuarios_data = []
-    for u in usuarios:
-        ultimo = RegistroAuditoria.objects.filter(usuario_id=u.id).order_by('-fecha').first()
-        usuarios_data.append({"usuario": u, "ultima_actividad": ultimo})
-
-    # Feed de actividad reciente (últimas 20)
-    actividad_reciente = RegistroAuditoria.objects.select_related().order_by('-fecha')[:20]
-
-    # Config del instituto
-    config = ConfigInstituto.get()
-
-    return render(request, "usuarios/admin_dashboard.html", {
-        "usuarios_data":     usuarios_data,
-        "roles":             ROLES,
-        "actividad_reciente": actividad_reciente,
-        "config":            config,
     })
 
 
@@ -268,6 +142,8 @@ class UsuarioAPIList(APIView):
             return Response({"error": "Rol inválido."}, status=400)
         if Usuario.objects.filter(username__iexact=username).exists():
             return Response({"error": f"El usuario '{username}' ya existe."}, status=400)
+        if email and Usuario.objects.filter(email__iexact=email).exists():
+            return Response({"error": f"Ya existe un usuario con el email '{email}'."}, status=400)
 
         usuario = Usuario.objects.create(
             nombre=nombre,
@@ -305,6 +181,18 @@ class UsuarioAPIDetail(APIView):
             and Usuario.objects.filter(username__iexact=username).exists()
         ):
             return Response({"error": f"El usuario '{username}' ya existe."}, status=400)
+        if (
+            email
+            and email != usuario.email
+            and Usuario.objects.filter(email__iexact=email).exists()
+        ):
+            return Response({"error": f"Ya existe un usuario con el email '{email}'."}, status=400)
+        if (
+            usuario.rol == 'ADMIN'
+            and rol != 'ADMIN'
+            and Usuario.objects.filter(rol='ADMIN').count() == 1
+        ):
+            return Response({"error": "No podés quitarle el rol de administrador al único admin del sistema."}, status=400)
 
         usuario.nombre   = nombre
         usuario.apellido = apellido
@@ -313,6 +201,7 @@ class UsuarioAPIDetail(APIView):
         usuario.email    = email
         if password:
             usuario.password_hash = make_password(password)
+            usuario.sesion_version += 1  # cierra cualquier sesión vieja de este usuario
         usuario.save()
         registrar(request, 'MODIFICACION', 'usuario',
                   f"Modificación de usuario: {usuario.username}", pk)
@@ -327,3 +216,189 @@ class UsuarioAPIDetail(APIView):
         registrar(request, 'BAJA', 'usuario',
                   f"Eliminación de usuario: {username_guardado}", pk)
         return Response({"mensaje": "Usuario eliminado."}, status=204)
+
+    def post(self, request, pk):
+        """Forzar cierre de sesión: invalida todos los tokens ya emitidos."""
+        usuario = self.get_object(pk)
+        usuario.sesion_version += 1
+        usuario.save(update_fields=["sesion_version"])
+        registrar(request, 'MODIFICACION', 'usuario',
+                  f"Sesión cerrada forzosamente: {usuario.username}", pk)
+        return Response({"mensaje": f"Se cerró la sesión de '{usuario.username}'."})
+
+
+# ========================================================
+# RESETEO DE CONTRASEÑA POR EMAIL
+# ========================================================
+def _mensaje_generico_olvide():
+    # Mismo texto exista o no el usuario/email — evita confirmar qué
+    # cuentas existen en el sistema.
+    return "Si el usuario existe y tiene un email configurado, te enviamos un correo con instrucciones."
+
+
+def _enviar_email_reset(usuario, asunto, intro):
+    token = generar_token(usuario)
+    link = f"{FRONTEND_URL}/restablecer-password/?token={token}"
+    texto = (
+        f"Hola {usuario.nombre},\n\n{intro}\n\n{link}\n\n"
+        f"Este link vence en 1 hora. Si no lo pediste vos, ignorá este correo."
+    )
+    html = (
+        f"<p>Hola {usuario.nombre},</p><p>{intro}</p>"
+        f'<p><a href="{link}">Restablecer contraseña</a></p>'
+        f"<p style='color:#888;font-size:0.85em;'>Este link vence en 1 hora. "
+        f"Si no lo pediste vos, ignorá este correo.</p>"
+    )
+    enviar_correo(usuario.email, asunto, texto, contenido_html=html)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_olvide(request):
+    """Paso 1 del flujo 'Olvidé mi contraseña' (sin sesión iniciada)."""
+    ip = request.META.get('HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR', 'unknown'))
+    cache_key = f"reset_intentos_{ip}"
+    intentos  = cache.get(cache_key, 0)
+    if intentos >= MAX_INTENTOS:
+        return Response({"error": "Demasiados intentos. Probá de nuevo más tarde."}, status=429)
+    cache.set(cache_key, intentos + 1, BLOQUEO_SEG)
+
+    identificador = (request.data.get("identificador") or "").strip()
+    if not identificador:
+        return Response({"error": "Ingresá tu usuario o email."}, status=400)
+
+    usuario = Usuario.objects.filter(username__iexact=identificador).first() \
+        or Usuario.objects.filter(email__iexact=identificador).first()
+
+    if usuario and usuario.email:
+        _enviar_email_reset(
+            usuario,
+            "Restablecer tu contraseña — SiGeCo",
+            "Pediste restablecer tu contraseña. Hacé clic en el siguiente link para elegir una nueva:",
+        )
+
+    return Response({"mensaje": _mensaje_generico_olvide()})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def password_solicitar_cambio(request):
+    """'Cambiar contraseña' desde Mi Cuenta, ya logueado."""
+    usuario = request.user
+    if not usuario.email:
+        return Response(
+            {"error": "Tu cuenta no tiene un email configurado. Pedile a un administrador que te lo cargue o que te resetee la contraseña directamente."},
+            status=400,
+        )
+    _enviar_email_reset(
+        usuario,
+        "Confirmá el cambio de tu contraseña — SiGeCo",
+        "Pediste cambiar tu contraseña. Hacé clic en el siguiente link para elegir una nueva:",
+    )
+    return Response({"mensaje": f"Te enviamos un link a {usuario.email} para completar el cambio."})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_resetear(request):
+    """Paso 2, común a ambos flujos: aplica la nueva contraseña con el token del email."""
+    token    = (request.data.get("token") or "").strip()
+    password = request.data.get("password") or ""
+
+    if not token:
+        return Response({"error": "Falta el token."}, status=400)
+    if len(password) < 8:
+        return Response({"error": "La contraseña debe tener al menos 8 caracteres."}, status=400)
+
+    usuario = validar_token(token)
+    if not usuario:
+        return Response({"error": "El link venció o no es válido. Pedí uno nuevo."}, status=400)
+
+    usuario.password_hash = make_password(password)
+    usuario.sesion_version += 1
+    usuario.save(update_fields=["password_hash", "sesion_version"])
+    # request.user acá es AnonymousUser (endpoint público, AllowAny) — registrar()
+    # ya tolera eso (usuario_id queda null), pero se anota el username en la
+    # descripción para no perder de quién fue.
+    registrar(request, 'MODIFICACION', 'usuario',
+              f"Contraseña restablecida por email: {usuario.username}", usuario.id)
+
+    return Response({"mensaje": "Contraseña actualizada. Ya podés iniciar sesión."})
+
+
+# ========================================================
+# MI CUENTA
+# ========================================================
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def mi_cuenta(request):
+    u = request.user
+    return Response({
+        "nombre": u.nombre, "apellido": u.apellido, "username": u.username,
+        "email": u.email, "rol": u.rol,
+    })
+
+
+# ========================================================
+# MATRIZ DE PERMISOS (solo lectura)
+# ========================================================
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def permisos_matriz(request):
+    if getattr(request.user, 'rol', None) != 'ADMIN':
+        return Response({"error": "Solo los administradores pueden ver esta sección."}, status=403)
+
+    todas_las_secciones = sorted({s for secciones in PERMISOS_POR_ROL.values() for s in secciones})
+    return Response({
+        "roles":     [r[0] for r in ROLES],
+        "secciones": todas_las_secciones,
+        "matriz":    PERMISOS_POR_ROL,
+    })
+
+
+# ========================================================
+# BACKUP DE LA BASE DE DATOS
+# ========================================================
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def generar_backup(request):
+    if getattr(request.user, 'rol', None) != 'ADMIN':
+        return Response({"error": "Solo los administradores pueden generar un backup."}, status=403)
+
+    db = settings.DATABASES['default']
+    mysqldump_bin = getattr(settings, 'MYSQLDUMP_PATH', 'mysqldump')
+
+    comando = [
+        mysqldump_bin,
+        f"--host={db['HOST'] or '127.0.0.1'}",
+        f"--port={db['PORT'] or '3306'}",
+        f"--user={db['USER']}",
+        f"--password={db['PASSWORD']}",
+        "--single-transaction",
+        "--routines",
+        db['NAME'],
+    ]
+
+    try:
+        resultado = subprocess.run(comando, capture_output=True, timeout=120)
+    except FileNotFoundError:
+        return Response(
+            {"error": f"No se encontró el ejecutable de mysqldump ('{mysqldump_bin}'). "
+                      f"Configurá MYSQLDUMP_PATH en el .env con la ruta completa."},
+            status=500,
+        )
+    except subprocess.TimeoutExpired:
+        return Response({"error": "El backup tardó demasiado y se canceló."}, status=504)
+
+    if resultado.returncode != 0:
+        return Response(
+            {"error": f"mysqldump falló: {resultado.stderr.decode(errors='replace')[:500]}"},
+            status=500,
+        )
+
+    registrar(request, 'MODIFICACION', 'sistema', "Backup de la base de datos generado", None)
+
+    nombre_archivo = f"sigeco_backup_{timezone.now().strftime('%Y%m%d_%H%M%S')}.sql"
+    response = HttpResponse(resultado.stdout, content_type='application/sql')
+    response['Content-Disposition'] = f'attachment; filename="{nombre_archivo}"'
+    return response
