@@ -38,6 +38,7 @@ class AlumnoSerializer(serializers.ModelSerializer):
             'prefijo',
             'telefono',
             'email',
+            'genero',
 
             # write
             'id_carrera',

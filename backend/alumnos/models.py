@@ -85,6 +85,19 @@ class Alumno(models.Model):
         blank=True
     )
 
+    GENERO_CHOICES = [
+        ("F", "Femenino"),
+        ("M", "Masculino"),
+        ("X", "Otro"),
+    ]
+
+    genero = models.CharField(
+        max_length=1,
+        choices=GENERO_CHOICES,
+        null=True,
+        blank=True
+    )
+
     class Meta:
         db_table = "alumnos_alumno"
         ordering = ["apellido", "nombre"]

@@ -453,8 +453,21 @@ document.addEventListener("DOMContentLoaded", () => {
   // INICIO
   // ===============================
   if (document.getElementById("tablaAlumnos")) {
-    cargarFiltros();
-    cargarAlumnos();
+    (async () => {
+      await cargarFiltros();
+
+      // Preselección por querystring (?carrera=<id>) — usado por el link
+      // "Ver alumnos" del módulo Carreras.
+      const params = new URLSearchParams(window.location.search);
+      const carreraUrl = params.get("carrera");
+      if (carreraUrl) {
+        const sel = document.getElementById("filtroCarrera");
+        if (sel) sel.value = carreraUrl;
+        filtroCarrera = carreraUrl;
+      }
+
+      cargarAlumnos();
+    })();
   }
 
 });

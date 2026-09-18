@@ -23,6 +23,7 @@ def cobros(request):
     return render(request, 'cobros/index.html', {'meses': meses, 'metodos': metodos})
 
 
+
 def comprobante_cobro_pdf(request, id_pago):
     pago     = get_object_or_404(Pago, id_pago=id_pago)
     detalles = PagoDetalle.objects.filter(pago=pago).select_related("mes", "carrera")

@@ -8,8 +8,8 @@ from .views import (
     PagoDetalleListCreate, PagoDetalleDetail,
     RegistrarPago,
     MesesPendientes,
-    GenerarCuotasMes, ResumenMesActual
-    
+    GenerarCuotasMes, ResumenMesActual, ResumenCobrosHoy
+
 )
 
 app_name = 'ctacte'
@@ -42,4 +42,5 @@ urlpatterns = [
 
     path('generar-cuotas/', GenerarCuotasMes.as_view(), name='generar-cuotas'),
     path('resumen-mes/',    ResumenMesActual.as_view(),  name='resumen-mes'),
+    path('resumen-hoy/',    ResumenCobrosHoy.as_view(),  name='resumen-hoy'),
 ]

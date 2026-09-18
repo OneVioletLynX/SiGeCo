@@ -285,6 +285,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       form.querySelector('[name="dni"]').value             = alumno.dni             || "";
       form.querySelector('[name="cuit"]').value            = alumno.cuit            || "";
       form.querySelector('[name="fecha_nacimiento"]').value = alumno.fecha_nacimiento || "";
+      form.querySelector('[name="genero"]').value          = alumno.genero          || "";
       form.querySelector('[name="legajo"]').value          = alumno.legajo          || "";
       legajoEditadoManual = true; // No generar legajo automático
 

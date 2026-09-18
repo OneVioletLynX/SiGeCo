@@ -1,4 +1,9 @@
-// --- Buscador + Carga dinámica de meses + Registrar Pago ---
+// --- "Nuevo Cobro" — buscador/switcher, stats de hoy, últimos cobros, tabs de
+// año, selección consecutiva de cuotas y modal de registrar pago. Rediseño
+// 2026-08-31 (ver sigeco.md, análisis módulo Cobros) — la lógica de negocio
+// (orden consecutivo, cálculo de importes contra valores vigentes, concepto
+// especial de inscripción) es la misma que ya estaba probada en producción,
+// solo se retargeteó a la estructura visual nueva.
 (function () {
   const metaApi = document.querySelector('meta[name="api-base"]');
   const API_BASE =
@@ -6,375 +11,82 @@
     (metaApi ? metaApi.content.trim() : "") ||
     "http://127.0.0.1:8000";
 
-  let alumnoSeleccionado = null;
-  let carreraSeleccionadaId = null;
-  let pagoSeleccionado = null;
-
-  const AVATAR_COLORS = [
-    "#4f46e5","#0891b2","#059669","#d97706","#dc2626",
-    "#7c3aed","#db2777","#0284c7","#16a34a","#ca8a04"
-  ];
-
-  function avatarColor(name) {
-    let h = 0;
-    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
-    return AVATAR_COLORS[h % AVATAR_COLORS.length];
-  }
-
-  function getInitials(nombre, apellido) {
-    const n = (nombre || "").trim();
-    const a = (apellido || "").trim();
-    return ((a[0] || "") + (n[0] || "")).toUpperCase() || "?";
-  }
-
-  const METODO_COLORES = {
-    "efectivo":      { bg: "#dcfce7", color: "#166534" },
-    "transferencia": { bg: "#dbeafe", color: "#1e40af" },
-    "débito":        { bg: "#fef9c3", color: "#854d0e" },
-    "debito":        { bg: "#fef9c3", color: "#854d0e" },
-    "tarjeta":       { bg: "#fce7f3", color: "#9d174d" },
-    "crédito":       { bg: "#fce7f3", color: "#9d174d" },
-    "credito":       { bg: "#fce7f3", color: "#9d174d" },
-    "cheque":        { bg: "#d1fae5", color: "#065f46" },
-  };
-
-  function metodoChip(metodo) {
-    if (!metodo) return "";
-    const key = metodo.toLowerCase();
-    let style = { bg: "#ede9fe", color: "#5b21b6" };
-    for (const [k, v] of Object.entries(METODO_COLORES)) {
-      if (key.includes(k)) { style = v; break; }
-    }
-    return `<span class="mes-metodo-chip" style="background:${style.bg};color:${style.color};">${metodo}</span>`;
-  }
-
   const CONCEPTO_CUOTA_ID = 1;
-  const CONCEPTO_INSCRIPCION_ID = 2;
+  const CONCEPTO_INSCRIPCION_ID = 4; // valores_concepto: 1=Importe cuota, 4=Inscripcion (2 es "Recargo" — bug real corregido acá)
 
-  // ===========================
-  // AUTH
-  // ===========================
-  function getToken() {
-    return localStorage.getItem("sigeco_access") || "";
+  function getCookie(name) {
+    const v = document.cookie.split('; ').find(row => row.startsWith(name + '='));
+    return v ? decodeURIComponent(v.split('=')[1]) : null;
   }
+  const csrftoken = getCookie('csrftoken');
 
-  function logout() {
-    localStorage.removeItem("sigeco_access");
-    localStorage.removeItem("sigeco_refresh");
-    localStorage.removeItem("sigeco_rol");
-    localStorage.removeItem("sigeco_nombre");
-    localStorage.removeItem("sigeco_permisos");
-    document.cookie = "sigeco_access=; path=/; max-age=0";
-    window.location.href = "http://127.0.0.1:8001/";
-  }
-
-  async function authFetch(url, options = {}) {
-    const token = getToken();
-    if (!token) { logout(); return; }
-    const headers = { ...(options.headers || {}), "Authorization": `Bearer ${token}` };
-    const resp = await fetch(url, { ...options, headers });
-    if (resp.status === 401) { logout(); return; }
-    return resp;
-  }
+  if (!getToken()) { logout(); return; }
 
   document.addEventListener("DOMContentLoaded", () => {
 
-    if (!getToken()) { logout(); return; }
-
-    const buscador = document.getElementById("buscador");
-    const sugerencias = document.getElementById("sugerencias");
-    const metodoSelect = document.getElementById("metodo_pago");
-    const campoComprobante = document.getElementById("campo-comprobante");
-    const campoTarjeta = document.getElementById("campo-tarjeta");
-    const form = document.getElementById("cobroForm");
-    const contenedorMeses = document.querySelector(".meses-container");
-    const btnImprimir = document.getElementById("btnImprimirPago");
-    const btnEliminar = document.getElementById("btnEliminarPago");
-
+    let alumnoSeleccionado = null;
+    let carreraSeleccionadaId = null;
+    let pagoSeleccionado = null;
     let ultimoPagadoGlobal = null;
+    let ultimaDataMeses = null;
+    let anioActivo = null;
+
+    const alumnoSwitcher   = document.getElementById("alumnoSwitcher");
+    const alumnoDropdown   = document.getElementById("alumnoDropdown");
+    const buscadorAlumno   = document.getElementById("buscadorAlumno");
+    const alumnoResultados = document.getElementById("alumnoResultados");
+    const alumnoAvatar     = document.getElementById("alumnoAvatar");
+    const alumnoNombre     = document.getElementById("alumnoNombre");
+    const alumnoCarrera    = document.getElementById("alumnoCarrera");
+    const btnCerrarAlumno  = document.getElementById("btnCerrarAlumno");
+    const carreraChipsWrap = document.getElementById("carreraChips");
+    const vistaInicio      = document.getElementById("vistaInicio");
+    const vistaAlumno      = document.getElementById("vistaAlumno");
+    const toolbar          = document.getElementById("toolbar");
+    const cardHeaderTitulo = document.getElementById("cardHeaderTitulo");
+    const btnSeleccionarAdeudadas = document.getElementById("btnSeleccionarAdeudadas");
+    const yearTabsWrap      = document.getElementById("yearTabs");
+    const pendienteBadge    = document.getElementById("pendienteBadge");
+    const cuotasRows        = document.getElementById("cuotasRows");
+    const btnPagar          = document.getElementById("btnPagar");
+    const btnImprimir       = document.getElementById("btnImprimir");
+    const btnEliminar       = document.getElementById("btnEliminar");
+    const modalPago         = document.getElementById("modalPago");
+    const cobroForm         = document.getElementById("cobroForm");
+    const metodoSelect      = document.getElementById("metodoPago");
+    const campoTransferencia = document.getElementById("campoTransferencia");
+    const campoCheque        = document.getElementById("campoCheque");
+    const importeTotalInput  = document.getElementById("importeTotal");
+    const formError          = document.getElementById("formError");
 
     // ===========================
-    // ALUMNO CARD
+    // AVATAR / CHIPS
     // ===========================
-
-    function renderAlumnoCard(alumno) {
-      const card = document.getElementById("alumnoCard");
-      if (!card) return;
-      const color = avatarColor(`${alumno.nombre} ${alumno.apellido}`);
-      const initials = getInitials(alumno.nombre, alumno.apellido);
-      const dni = alumno.dni ? `DNI ${String(alumno.dni).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}` : "";
-      card.innerHTML = `
-        <div class="alumno-avatar-cobro" style="background:${color};">${initials}</div>
-        <div class="alumno-info-cobro">
-          <span class="alumno-nombre-cobro">${alumno.apellido}, ${alumno.nombre}</span>
-          <span class="alumno-meta-cobro">${dni}</span>
-        </div>
-        <button type="button" id="btnCambiarAlumno" class="btn-cambiar-alumno">
-          <span class="material-icons">close</span>
-          Cambiar
-        </button>
-      `;
-      card.style.display = "flex";
-
-      document.getElementById("btnCambiarAlumno")?.addEventListener("click", limpiarSeleccion);
+    const AVATAR_COLORS = [
+      "#4f46e5","#0891b2","#059669","#d97706","#dc2626",
+      "#7c3aed","#db2777","#0284c7","#16a34a","#ca8a04"
+    ];
+    function avatarColor(name) {
+      let h = 0;
+      for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
+      return AVATAR_COLORS[h % AVATAR_COLORS.length];
     }
-
-    function limpiarSeleccion() {
-      alumnoSeleccionado = null;
-      carreraSeleccionadaId = null;
-      pagoSeleccionado = null;
-      buscador.value = "";
-      const card = document.getElementById("alumnoCard");
-      if (card) card.style.display = "none";
-      contenedorMeses.innerHTML = `
-        <h2>Meses</h2>
-        <div class="meses-placeholder">
-          <span class="material-icons">calendar_month</span>
-          <span>Buscá un alumno para ver sus cuotas</span>
-        </div>
-      `;
-      document.querySelector(".cobro-layout")?.classList.remove("cobros-activo");
-      if (btnEliminar) btnEliminar.classList.add("disabled");
-      if (btnImprimir) btnImprimir.classList.add("disabled");
-      form.reset();
+    function getInitials(nombre, apellido) {
+      const n = (nombre || "").trim(), a = (apellido || "").trim();
+      return ((a[0] || "") + (n[0] || "")).toUpperCase() || "?";
     }
-
-    // ===========================
-    // BLOQUEO DE MESES
-    // ===========================
-
-    function recalcularBloqueos() {
-      document.querySelectorAll(".month")
-      document.querySelectorAll(".month").forEach(m => m.classList.remove("bloqueado"));
-      const seleccionados = document.querySelectorAll(".month.selected");
-
-      const todosPendientes = Array.from(document.querySelectorAll(".month:not(.pagado)"))
-        .map(m => parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes))
-        .sort((a, b) => a - b);
-
-      if (!todosPendientes.length) return;
-
-      if (seleccionados.length === 0) {
-        if (!ultimoPagadoGlobal) {
-          const primero = todosPendientes[0];
-          document.querySelectorAll(".month:not(.pagado)").forEach(m => {
-            const val = parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes);
-            if (val !== primero) m.classList.add("bloqueado");
-          });
-          return;
-        }
-
-        const { anio, mes } = ultimoPagadoGlobal;
-        let sigAnio, sigMes;
-        if (mes === 1)       { sigAnio = anio;     sigMes = 2; }
-        else if (mes === 11) { sigAnio = anio + 1; sigMes = 2; }
-        else                 { sigAnio = anio;     sigMes = mes + 1; }
-
-        const sigVal = sigAnio * 100 + sigMes;
-        const habilitado = todosPendientes.includes(sigVal) ? sigVal : todosPendientes[0];
-
-
-        document.querySelectorAll(".month:not(.pagado)").forEach(m => {
-          const val = parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes);
-          if (val !== habilitado) m.classList.add("bloqueado");
-        });
-        return;
-      }
-
-      // Con meses seleccionados
-      const valores = Array.from(seleccionados)
-        .map(m => parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes))
-        .sort((a, b) => b - a);
-
-      const anioUlt = Math.floor(valores[0] / 100);
-      const mesUlt  = valores[0] % 100;
-
-      let sigAnio, sigMes;
-      if (mesUlt === 1)       { sigAnio = anioUlt;     sigMes = 2; }
-      else if (mesUlt === 11) { sigAnio = anioUlt + 1; sigMes = 2; }
-      else                    { sigAnio = anioUlt;     sigMes = mesUlt + 1; }
-
-      const sigVal = sigAnio * 100 + sigMes;
-
-      const pendientesNoSel = Array.from(document.querySelectorAll(".month:not(.pagado):not(.selected)"))
-        .map(m => parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes))
-        .sort((a, b) => a - b);
-
-      const habilitado = pendientesNoSel.includes(sigVal) ? sigVal : (pendientesNoSel[0] || null);
-
-    document.querySelectorAll(".month:not(.pagado)").forEach(m => {
-      const val = parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes);
-      if (val !== habilitado) m.classList.add("bloqueado");
-    });
+    function metodoClase(desc) {
+      const d = (desc || "").toLowerCase();
+      if (d.includes("efectivo")) return "efectivo";
+      if (d.includes("transferencia")) return "transferencia";
+      if (d.includes("cheque")) return "cheque";
+      return "otro";
     }
-
-    function seleccionConsecutivaValida() {
-      const seleccionados = Array.from(document.querySelectorAll(".month.selected"));
-      if (seleccionados.length <= 1) return true;
-
-      const valores = seleccionados.map(m =>
-        parseInt(m.dataset.anio) * 100 + parseInt(m.dataset.id_mes)
-      );
-      valores.sort((a, b) => a - b);
-
-      for (let i = 1; i < valores.length; i++) {
-        const anioAnt = Math.floor(valores[i - 1] / 100);
-        const mesAnt = valores[i - 1] % 100;
-        const anioAct = Math.floor(valores[i] / 100);
-        const mesAct = valores[i] % 100;
-
-        let expAnio, expMes;
-        if (mesAnt === 1) { expAnio = anioAnt; expMes = 2; }
-        else if (mesAnt === 11) { expAnio = anioAnt + 1; expMes = 2; }
-        else { expAnio = anioAnt; expMes = mesAnt + 1; }
-
-        if (anioAct !== expAnio || mesAct !== expMes) return false;
-      }
-      return true;
+    function fmtARS(n) {
+      return "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 0 });
     }
-
-    // ===========================
-    // IMPRIMIR
-    // ===========================
-    if (btnImprimir) {
-      btnImprimir.addEventListener("click", () => {
-        if (!pagoSeleccionado) return;
-        window.open(`/cobros/comprobante/${pagoSeleccionado}/`, "_blank");
-      });
-    }
-
-    // ===========================
-    // MÉTODO DE PAGO
-    // ===========================
-    metodoSelect.addEventListener("change", function () {
-      campoComprobante.classList.add("hidden");
-      campoTarjeta.classList.add("hidden");
-      if (this.value === "2") campoComprobante.classList.remove("hidden");
-      if (this.value === "3") campoTarjeta.classList.remove("hidden");
-    });
-
-    // ===========================
-    // BUSCADOR ALUMNOS
-    // ===========================
-    buscador.addEventListener("input", () => {
-      const q = buscador.value.trim();
-      if (q.length === 0) document.querySelector(".search-container")?.classList.remove("shifted");
-      if (q.length < 2) { sugerencias.innerHTML = ""; sugerencias.style.display = "none"; return; }
-      buscarAlumnos(q);
-    });
-
-    async function buscarAlumnos(q) {
-      try {
-        const resp = await authFetch(`${API_BASE}/api/alumnos/?search=${encodeURIComponent(q)}&estado=1`);
-        if (!resp) return;
-        const data = await resp.json();
-        const alumnos = Array.isArray(data) ? data : (data.results || []);
-
-        sugerencias.innerHTML = "";
-        if (!alumnos.length) {
-          sugerencias.innerHTML = "<div class='no-results'>Sin resultados</div>";
-          sugerencias.style.display = "block";
-          return;
-        }
-
-        alumnos.forEach(al => {
-          const item = document.createElement("div");
-          item.classList.add("suggestion-item");
-          item.textContent = `${al.apellido}, ${al.nombre}`;
-          item.addEventListener("click", () => seleccionarAlumno(al));
-          sugerencias.appendChild(item);
-        });
-
-        sugerencias.style.display = "block";
-      } catch (err) {
-        sugerencias.innerHTML = "<div class='no-results'>Sin resultados</div>";
-      }
-    }
-
-    async function seleccionarAlumno(alumno) {
-      buscador.value = `${alumno.apellido}, ${alumno.nombre}`;
-      sugerencias.innerHTML = "";
-      sugerencias.style.display = "none";
-
-      alumnoSeleccionado = alumno;
-
-      renderAlumnoCard(alumno);
-      document.querySelector(".cobro-layout")?.classList.add("cobros-activo");
-
-      const carreras = alumno.carreras || [];
-
-      if (carreras.length === 0) {
-        contenedorMeses.innerHTML = `<h2>Meses</h2><p style="color:#888; margin-top:1rem;">El alumno no tiene carreras activas.</p>`;
-        return;
-      }
-
-      if (carreras.length === 1) {
-        // Una sola carrera → cargar directo
-        carreraSeleccionadaId = carreras[0].id_carrera;
-        await cargarMesesPendientes();
-      } else {
-        // Varias carreras → mostrar selector
-        mostrarSelectorCarreras(carreras);
-      }
-    }
-
-    // ===========================
-    // SELECTOR DE CARRERA
-    // ===========================
-    function mostrarSelectorCarreras(carreras) {
-      carreraSeleccionadaId = null;
-      ultimoPagadoGlobal = null;
-
-      let html = `
-        <h2>Meses</h2>
-        <div style="margin-bottom: 1.2rem;">
-          <p style="font-size:0.9rem; color:#888; margin-bottom:0.8rem;">El alumno cursa varias carreras. Seleccioná una para ver sus cuotas:</p>
-          <div style="display:flex; flex-direction:column; gap:0.6rem;">
-      `;
-
-      carreras.forEach(c => {
-        const fondoClaro = aclararColor(c.color || "#1E3A8A", 150);
-        html += `
-          <button
-            class="btn-seleccionar-carrera"
-            data-id="${c.id_carrera}"
-            style="
-              display:flex; align-items:center; gap:0.8rem;
-              background:${fondoClaro}; border:2px solid ${c.color || '#1E3A8A'};
-              border-radius:10px; padding:0.7rem 1rem;
-              cursor:pointer; text-align:left; width:100%;
-              font-size:0.95rem; font-weight:600; color:${c.color || '#1E3A8A'};
-              transition: all 0.15s ease;
-            "
-          >
-            <span style="width:10px; height:10px; border-radius:50%; background:${c.color || '#1E3A8A'}; flex-shrink:0;"></span>
-            ${c.descripcion}
-            <span style="margin-left:auto; font-size:0.78rem; font-weight:400; opacity:0.7;">${c.estado}</span>
-          </button>
-        `;
-      });
-
-      html += `</div></div>`;
-      contenedorMeses.innerHTML = html;
-
-      document.querySelectorAll(".btn-seleccionar-carrera").forEach(btn => {
-        btn.addEventListener("click", async () => {
-          carreraSeleccionadaId = parseInt(btn.dataset.id);
-
-          // Marcar seleccionada visualmente
-          document.querySelectorAll(".btn-seleccionar-carrera").forEach(b => {
-            b.style.opacity = "0.5";
-          });
-          btn.style.opacity = "1";
-          btn.style.transform = "scale(1.02)";
-
-          await cargarMesesPendientes();
-        });
-      });
-    }
-
     function aclararColor(hex, factor) {
-      hex = hex.replace("#", "");
+      hex = (hex || "1E3A8A").replace("#", "");
       const r = Math.min(255, parseInt(hex.substring(0, 2), 16) + factor);
       const g = Math.min(255, parseInt(hex.substring(2, 4), 16) + factor);
       const b = Math.min(255, parseInt(hex.substring(4, 6), 16) + factor);
@@ -382,424 +94,661 @@
     }
 
     // ===========================
-    // CANCELAR
+    // STATS DE HOY
     // ===========================
-    document.getElementById("btnCancelar").addEventListener("click", () => {
-      form.reset();
-      document.querySelectorAll(".month.selected").forEach(m => m.classList.remove("selected"));
-      document.getElementById("importe").value = "";
-      setTimeout(() => recalcularBloqueos(), 0);
+    async function cargarStatsHoy() {
+      const resp = await authFetch(`${API_BASE}/ctacte/resumen-hoy/`);
+      if (!resp || !resp.ok) return;
+      const data = await resp.json();
+      document.getElementById("statCantidadHoy").textContent = data.cobros_hoy;
+      document.getElementById("statRecaudadoHoy").textContent = fmtARS(data.recaudado_hoy);
+      document.getElementById("statDeudores").textContent = data.deudores;
+    }
+
+    // ===========================
+    // ÚLTIMOS COBROS (vista inicio)
+    // ===========================
+    async function cargarUltimosCobros() {
+      const wrap = document.getElementById("ultimosCobros");
+      const resp = await authFetch(`${API_BASE}/ctacte/pagos/?limit=8`);
+      if (!resp || !resp.ok) {
+        wrap.innerHTML = `<div class="cobro2-ultimos-empty">No se pudieron cargar los últimos cobros.</div>`;
+        return;
+      }
+      const pagos = await resp.json();
+      if (!Array.isArray(pagos) || !pagos.length) {
+        wrap.innerHTML = `<div class="cobro2-ultimos-empty">Todavía no hay cobros registrados.</div>`;
+        return;
+      }
+      wrap.innerHTML = pagos.map(p => {
+        const carreraNombre = (p.detalles && p.detalles[0] && p.detalles[0].carrera_nombre) || "";
+        const fecha = p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+        return `
+          <button type="button" class="cobro2-ultimo-item" data-alumno="${p.id_alumno || ""}">
+            <div class="cobro2-switcher-avatar" style="width:34px;height:34px;font-size:0.7rem;background:${avatarColor(p.alumno_nombre || "")};color:#fff;">${getInitials("", p.alumno_nombre)}</div>
+            <div class="cobro2-ultimo-info">
+              <p class="nombre">${p.alumno_nombre || "—"}</p>
+              <p class="carrera">${carreraNombre}</p>
+            </div>
+            <span class="cobro2-chip metodo-${metodoClase(p.metodo)}">${p.metodo || "—"}</span>
+            <span class="cobro2-ultimo-importe">${fmtARS(p.importe_total)}</span>
+            <span class="cobro2-ultimo-fecha">${fecha}</span>
+          </button>
+        `;
+      }).join("");
+      wrap.querySelectorAll(".cobro2-ultimo-item").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.alumno;
+          if (!id) return;
+          const r = await authFetch(`${API_BASE}/api/alumnos/${id}/`);
+          if (!r || !r.ok) return;
+          const alumno = await r.json();
+          await seleccionarAlumno(alumno);
+        });
+      });
+    }
+
+    // Acceso rápido a deudores: todavía no hay un filtro dedicado en el
+    // buscador de alumnos — se deja el chip como entrada al buscador con un
+    // aviso, en vez de simular un filtro que no existe realmente.
+    document.getElementById("chipDeudores").addEventListener("click", () => {
+      abrirDropdown();
+      showAlert("Buscá el alumno por nombre, apellido o DNI — el filtro directo por deudores todavía no está implementado en este buscador.", "warning");
     });
 
     // ===========================
-    // CARGAR MESES PENDIENTES
+    // SWITCHER DE ALUMNO
     // ===========================
-    async function cargarMesesPendientes() {
-      contenedorMeses.innerHTML = `
-        <h2>Meses</h2>
-        <div class="meses-loading">
-          <span class="material-icons rotating">refresh</span>
-          Cargando cuotas...
-        </div>
-      `;
-      try {
-        const resp = await authFetch(`${API_BASE}/ctacte/pendientes/?alumno=${alumnoSeleccionado.id_alumno}`);
-        if (!resp) return;
-        const data = await resp.json();
+    function abrirDropdown() {
+      alumnoDropdown.style.display = "block";
+      buscadorAlumno.value = "";
+      alumnoResultados.innerHTML = "";
+      buscadorAlumno.focus();
+    }
+    function cerrarDropdown() { alumnoDropdown.style.display = "none"; }
 
-        ultimoPagadoGlobal = data.ultimo_pagado;
+    alumnoSwitcher.addEventListener("click", () => {
+      if (alumnoDropdown.style.display === "block") cerrarDropdown();
+      else abrirDropdown();
+    });
+    document.addEventListener("click", (e) => {
+      if (!alumnoSwitcher.contains(e.target) && !alumnoDropdown.contains(e.target)) cerrarDropdown();
+    });
 
-        // Obtener nombre de la carrera seleccionada
-        const carreraObj = (alumnoSeleccionado.carreras || []).find(c => c.id_carrera === carreraSeleccionadaId);
-        const nombreCarrera = carreraObj ? carreraObj.descripcion : "";
-        const colorCarrera = carreraObj ? carreraObj.color : "#1E3A8A";
+    let searchTimer;
+    buscadorAlumno.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      const q = buscadorAlumno.value.trim();
+      if (q.length < 2) { alumnoResultados.innerHTML = ""; return; }
+      searchTimer = setTimeout(() => buscarAlumnos(q), 250);
+    });
 
-        // Si hay varias carreras, mostrar botón para volver al selector
-        let headerHtml = `<h2>Meses</h2>`;
-        if ((alumnoSeleccionado.carreras || []).length > 1) {
-          headerHtml += `
-            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:1rem;">
-              <button id="btnVolverCarreras" style="
-                background:none; border:none; cursor:pointer;
-                color:#888; font-size:0.85rem; display:flex; align-items:center; gap:0.3rem;
-              ">
-                ← Cambiar carrera
-              </button>
-              <span style="
-                background:${aclararColor(colorCarrera, 150)};
-                color:${colorCarrera};
-                border:1px solid ${colorCarrera};
-                border-radius:20px; padding:2px 10px;
-                font-size:0.82rem; font-weight:600;
-              ">${nombreCarrera}</span>
-            </div>
-          `;
-        }
-
-        contenedorMeses.innerHTML = headerHtml;
-
-        const aniosOrdenados = Object.keys(data.meses).sort((a, b) => b - a);
-        const anioActual = new Date().getFullYear();
-
-        let tableHtml = `<table class="meses-table">
-          <thead><tr>
-            <th style="width:48px;"></th>
-            <th>Mes</th>
-            <th>Método</th>
-            <th>Importe</th>
-            <th>Fecha</th>
-          </tr></thead>
-          <tbody>`;
-
-        for (const anio of aniosOrdenados) {
-          const meses = data.meses[anio].filter(m => m.carrera === carreraSeleccionadaId)
-            .filter(m => !(m.id_mes == 1 && parseInt(anio) !== data.anio_ingreso));
-
-          if (!meses.length) continue;
-
-          const totalPagados    = meses.filter(m => m.estado === "pagada").length;
-          const totalPendientes = meses.filter(m => m.estado === "pendiente").length;
-          const summaryParts = [];
-          if (totalPagados)    summaryParts.push(`${totalPagados} pagado${totalPagados > 1 ? "s" : ""}`);
-          if (totalPendientes) summaryParts.push(`${totalPendientes} pendiente${totalPendientes > 1 ? "s" : ""}`);
-
-          const collapsed = parseInt(anio) < anioActual && totalPagados === meses.length;
-
-          tableHtml += `
-            <tr class="year-row${collapsed ? " year-row-collapsed" : ""}" data-anio="${anio}">
-              <td colspan="5" class="year-row-cell">
-                <span class="material-icons year-chevron">expand_more</span>
-                <strong>${anio}</strong>
-                ${summaryParts.length ? `<span class="year-summary">· ${summaryParts.join(" · ")}</span>` : ""}
-              </td>
-            </tr>
-          `;
-
-          meses.forEach(m => {
-            const claseEstado = m.estado === "pagada" ? "pagado"
-              : m.estado === "pendiente" ? "pendiente" : "";
-            const dataPago = m.id_pago ? `data-pago="${m.id_pago}"` : "";
-            const checkIcon = m.estado === "pagada" ? "check_box" : "check_box_outline_blank";
-
-            let metodoCell = "";
-            let importeCell = "";
-            let fechaCell = "";
-
-            if (m.estado === "pagada" && m.fecha_pago) {
-              metodoCell  = metodoChip(m.metodo);
-              importeCell = m.importe
-                ? `$${parseFloat(m.importe).toLocaleString("es-AR", { minimumFractionDigits: 0 })}`
-                : "—";
-              fechaCell = m.fecha_pago;
-            } else if (m.estado === "pendiente") {
-              metodoCell = `<span class="mes-estado-tag pendiente">Pendiente</span>`;
-            }
-
-            tableHtml += `
-              <tr class="month ${claseEstado}${collapsed ? " year-hidden" : ""}"
-                  data-id_mes="${m.id_mes}"
-                  data-anio="${anio}"
-                  ${dataPago}>
-                <td style="padding-right:0; width:48px;">
-                  <span class="material-icons mes-checkbox-icon">${checkIcon}</span>
-                </td>
-                <td class="mes-nombre-col">${m.descripcion}</td>
-                <td>${metodoCell}</td>
-                <td><span class="mes-importe-col">${importeCell}</span></td>
-                <td><span class="mes-fecha-col">${fechaCell}</span></td>
-              </tr>
-            `;
-          });
-        }
-
-        tableHtml += `</tbody></table>`;
-        contenedorMeses.innerHTML += tableHtml;
-
-        setTimeout(() => recalcularBloqueos(), 0);
-
-        document.querySelectorAll(".month").forEach(mes => {
-          mes.addEventListener("click", () => onClickMes(mes));
-        });
-
-        // Toggle colapso por año
-        document.querySelectorAll(".year-row").forEach(row => {
-          row.addEventListener("click", (e) => {
-            e.stopPropagation();
-            const anio = row.dataset.anio;
-            row.classList.toggle("year-row-collapsed");
-            document.querySelectorAll(`.month[data-anio="${anio}"]`).forEach(m => {
-              m.classList.toggle("year-hidden");
-            });
-          });
-        });
-
-        // Botón volver al selector de carreras
-        const btnVolver = document.getElementById("btnVolverCarreras");
-        if (btnVolver) {
-          btnVolver.addEventListener("click", () => {
-            mostrarSelectorCarreras(alumnoSeleccionado.carreras || []);
-          });
-        }
-
-      } catch (err) {
-        console.error("Error cargando meses pendientes:", err);
+    async function buscarAlumnos(q) {
+      const resp = await authFetch(`${API_BASE}/api/alumnos/?search=${encodeURIComponent(q)}&estado=1`);
+      if (!resp) return;
+      const data = await resp.json();
+      const alumnos = Array.isArray(data) ? data : (data.results || []);
+      if (!alumnos.length) {
+        alumnoResultados.innerHTML = `<div class="cobro2-dropdown-resultado" style="cursor:default;color:var(--text-muted);">Sin resultados</div>`;
+        return;
       }
+      alumnoResultados.innerHTML = alumnos.map(a => `
+        <button type="button" class="cobro2-dropdown-resultado" data-id="${a.id_alumno}">
+          <div class="nombre">${a.apellido}, ${a.nombre}</div>
+          <div class="carrera">${a.carrera_nombre || ""}</div>
+        </button>
+      `).join("");
+      alumnoResultados.querySelectorAll(".cobro2-dropdown-resultado[data-id]").forEach(btn => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          const alumno = alumnos.find(a => String(a.id_alumno) === btn.dataset.id);
+          if (alumno) seleccionarAlumno(alumno);
+        });
+      });
     }
 
-    // ===========================
-    // CLICK EN MES
-    // ===========================
-    function actualizarCheckIcon(mes) {
-      const icon = mes.querySelector(".mes-checkbox-icon");
-      if (!icon) return;
-      const esPagado = mes.classList.contains("pagado");
-      if (esPagado) {
-        icon.textContent = "check_box";
-      } else {
-        icon.textContent = mes.classList.contains("selected") ? "check_box" : "check_box_outline_blank";
-      }
-    }
+    async function seleccionarAlumno(alumno) {
+      alumnoSeleccionado = alumno;
+      pagoSeleccionado = null;
+      cerrarDropdown();
 
-    function onClickMes(mes) {
-      const esPagado = mes.classList.contains("pagado");
+      alumnoSwitcher.classList.remove("sin-seleccion");
+      alumnoAvatar.textContent = getInitials(alumno.nombre, alumno.apellido);
+      alumnoNombre.textContent = `${alumno.apellido}, ${alumno.nombre}`;
+      alumnoCarrera.textContent = (alumno.carreras && alumno.carreras[0] && alumno.carreras[0].descripcion) || "";
 
-      if (mes.classList.contains("bloqueado")) {
-        console.log("bloqueado");
-        mes.classList.add("vibrar");
-        setTimeout(() => mes.classList.remove("vibrar"), 300);
-        showAlert("Debes pagar los meses en orden consecutivo.", "warning");
+      vistaInicio.classList.add("oculto");
+      vistaAlumno.classList.remove("oculto");
+      toolbar.classList.remove("oculto");
+      btnSeleccionarAdeudadas.classList.remove("oculto");
+      btnCerrarAlumno.classList.remove("oculto");
+      cardHeaderTitulo.textContent = "CUOTAS";
+
+      const carreras = alumno.carreras || [];
+      if (!carreras.length) {
+        carreraChipsWrap.classList.add("oculto");
+        cuotasRows.innerHTML = `<p style="color:var(--text-muted); padding:12px;">El alumno no tiene carreras activas.</p>`;
+        yearTabsWrap.innerHTML = "";
+        pendienteBadge.textContent = "";
         return;
       }
 
-      if (!esPagado) {
-        document.querySelectorAll(".month.selected-pago").forEach(m => m.classList.remove("selected-pago"));
-        pagoSeleccionado = null;
-        if (btnEliminar) btnEliminar.classList.add("disabled");
-        if (btnImprimir) btnImprimir.classList.add("disabled");
+      if (carreras.length > 1) {
+        renderCarreraChips(carreras);
+        carreraChipsWrap.classList.remove("oculto");
+        carreraSeleccionadaId = carreras[0].id_carrera;
+      } else {
+        carreraChipsWrap.classList.add("oculto");
+        carreraChipsWrap.innerHTML = "";
+        carreraSeleccionadaId = carreras[0].id_carrera;
+      }
 
-        mes.classList.toggle("selected");
-        actualizarCheckIcon(mes);
+      await cargarMesesPendientes();
+    }
+
+    function renderCarreraChips(carreras) {
+      carreraChipsWrap.innerHTML = carreras.map(c => `
+        <button type="button" class="cobro2-carrera-chip" data-id="${c.id_carrera}">
+          <span class="dot" style="background:${c.color || '#1E3A8A'};"></span>
+          ${c.descripcion}
+        </button>
+      `).join("");
+      marcarCarreraActiva();
+      carreraChipsWrap.querySelectorAll(".cobro2-carrera-chip").forEach(chip => {
+        chip.addEventListener("click", async () => {
+          carreraSeleccionadaId = parseInt(chip.dataset.id, 10);
+          marcarCarreraActiva();
+          await cargarMesesPendientes();
+        });
+      });
+    }
+    function marcarCarreraActiva() {
+      carreraChipsWrap.querySelectorAll(".cobro2-carrera-chip").forEach(chip => {
+        chip.classList.toggle("active", parseInt(chip.dataset.id, 10) === carreraSeleccionadaId);
+      });
+    }
+
+    btnCerrarAlumno.addEventListener("click", () => {
+      alumnoSeleccionado = null;
+      carreraSeleccionadaId = null;
+      pagoSeleccionado = null;
+      ultimaDataMeses = null;
+
+      alumnoSwitcher.classList.add("sin-seleccion");
+      alumnoAvatar.innerHTML = '<span class="material-icons" style="font-size:20px;">search</span>';
+      alumnoNombre.textContent = "Buscar alumno...";
+      alumnoCarrera.textContent = "Nombre, apellido o documento";
+
+      vistaAlumno.classList.add("oculto");
+      vistaInicio.classList.remove("oculto");
+      toolbar.classList.add("oculto");
+      btnSeleccionarAdeudadas.classList.add("oculto");
+      btnCerrarAlumno.classList.add("oculto");
+      carreraChipsWrap.classList.add("oculto");
+      cardHeaderTitulo.textContent = "BUSCAR ALUMNO";
+
+      cargarUltimosCobros();
+      cargarStatsHoy();
+    });
+
+    // ===========================
+    // CARGAR MESES PENDIENTES + RENDER (tabs de año + filas)
+    // ===========================
+    async function cargarMesesPendientes() {
+      cuotasRows.innerHTML = `<div style="padding:20px; color:var(--text-muted);">Cargando cuotas…</div>`;
+      const resp = await authFetch(`${API_BASE}/ctacte/pendientes/?alumno=${alumnoSeleccionado.id_alumno}`);
+      if (!resp) return;
+      const data = await resp.json();
+      ultimaDataMeses = data;
+      ultimoPagadoGlobal = data.ultimo_pagado;
+
+      const aniosConDatos = Object.keys(data.meses)
+        .filter(anio => (data.meses[anio] || []).some(m =>
+          m.carrera === carreraSeleccionadaId && !(m.id_mes == 1 && parseInt(anio) !== data.anio_ingreso)
+        ))
+        .sort((a, b) => b - a);
+
+      if (!aniosConDatos.length) {
+        yearTabsWrap.innerHTML = "";
+        cuotasRows.innerHTML = `<p style="color:var(--text-muted); padding:12px;">Sin cuotas generadas para esta carrera.</p>`;
+        pendienteBadge.textContent = "";
+        return;
+      }
+
+      yearTabsWrap.innerHTML = aniosConDatos.map(a => `<button type="button" class="cobro2-year-tab" data-year="${a}">${a}</button>`).join("");
+      yearTabsWrap.querySelectorAll(".cobro2-year-tab").forEach(btn => {
+        btn.addEventListener("click", () => activarAnio(btn.dataset.year));
+      });
+
+      cuotasRows.innerHTML = aniosConDatos.map(anio => renderYearGroup(anio, data)).join("");
+
+      // Toggle colapso por año: escuchar clicks (delegado, ya que las filas se generan por año)
+      document.querySelectorAll(".cobro2-row").forEach(row => {
+        row.addEventListener("click", (e) => {
+          if (e.target.tagName === "INPUT") return;
+          onClickRow(row);
+        });
+      });
+
+      recalcularBloqueos();
+      updateToolbarButtons();
+
+      const anioPreferido = anioActivo && aniosConDatos.includes(anioActivo) ? anioActivo : aniosConDatos[0];
+      activarAnio(anioPreferido);
+    }
+
+    function renderYearGroup(anio, data) {
+      const meses = (data.meses[anio] || [])
+        .filter(m => m.carrera === carreraSeleccionadaId)
+        .filter(m => !(m.id_mes == 1 && parseInt(anio) !== data.anio_ingreso));
+
+      // Diciembre primero, Enero último — igual criterio visual que el resto del rediseño.
+      const rows = meses.slice().reverse();
+
+      const blocks = [];
+      rows.forEach((m, idx) => {
+        const prev = rows[idx - 1];
+        const cont = m.id_pago && prev && prev.id_pago === m.id_pago;
+        if (cont) blocks[blocks.length - 1].push(m);
+        else blocks.push([m]);
+      });
+
+      const bloques = blocks.map(block => `
+        <div class="cobro2-block">
+          ${block.map(m => renderRow(m, anio)).join("")}
+        </div>
+      `).join("");
+
+      return `<div class="cobro2-year-group oculto" data-year-group="${anio}">${bloques}</div>`;
+    }
+
+    function renderRow(m, anio) {
+      const paid = m.estado === "pagada";
+      const chip = paid
+        ? `<span class="cobro2-chip metodo-${metodoClase(m.metodo)}">${m.metodo || "—"}</span>`
+        : `<span class="cobro2-chip metodo-pendiente">Pendiente</span>`;
+      const detalle = paid && m.fecha_pago ? `<p class="detalle">${m.fecha_pago}</p>` : "";
+      return `
+        <div class="cobro2-row" data-anio="${anio}" data-id_mes="${m.id_mes}" data-paid="${paid}" data-pago="${m.id_pago || ""}">
+          <input type="checkbox" class="cuota-check" ${paid ? "checked disabled" : ""}>
+          <div class="cobro2-row-mes">
+            <p class="nombre">${m.descripcion}</p>
+            ${detalle}
+          </div>
+          ${chip}
+          <span class="cobro2-row-importe">${fmtARS(m.importe)}</span>
+        </div>
+      `;
+    }
+
+    function activarAnio(anio) {
+      anioActivo = anio;
+      yearTabsWrap.querySelectorAll(".cobro2-year-tab").forEach(b => b.classList.toggle("active", b.dataset.year === anio));
+      cuotasRows.querySelectorAll(".cobro2-year-group").forEach(g => g.classList.toggle("oculto", g.dataset.yearGroup !== anio));
+      actualizarBadgePendientes(anio);
+    }
+
+    function actualizarBadgePendientes(anio) {
+      const rows = Array.from(document.querySelectorAll(`.cobro2-row[data-anio="${anio}"]`));
+      const pendientes = rows.filter(r => r.dataset.paid === "false");
+      if (!pendientes.length) {
+        pendienteBadge.textContent = "Al día";
+        pendienteBadge.className = "cobro2-badge al-dia";
+      } else {
+        const total = pendientes.reduce((s, r) => s + (parseFloat(r.querySelector(".cobro2-row-importe").textContent.replace(/[^\d.,-]/g, "").replace(",", "")) || 0), 0);
+        pendienteBadge.textContent = `${pendientes.length} cuota${pendientes.length > 1 ? "s" : ""} pendiente${pendientes.length > 1 ? "s" : ""}`;
+        pendienteBadge.className = "cobro2-badge pendiente";
+      }
+    }
+
+    // ===========================
+    // BLOQUEO DE MESES (orden estrictamente consecutivo — regla real)
+    // ===========================
+    function recalcularBloqueos() {
+      document.querySelectorAll(".cobro2-row").forEach(r => r.classList.remove("bloqueado"));
+
+      const todosPendientes = Array.from(document.querySelectorAll(".cobro2-row[data-paid='false']"))
+        .map(r => parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes))
+        .sort((a, b) => a - b);
+
+      if (!todosPendientes.length) return;
+
+      const seleccionados = document.querySelectorAll(".cobro2-row.seleccionada");
+
+      if (seleccionados.length === 0) {
+        if (!ultimoPagadoGlobal) {
+          const primero = todosPendientes[0];
+          document.querySelectorAll(".cobro2-row[data-paid='false']").forEach(r => {
+            const val = parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes);
+            if (val !== primero) r.classList.add("bloqueado");
+          });
+          return;
+        }
+        const { anio, mes } = ultimoPagadoGlobal;
+        let sigAnio, sigMes;
+        if (mes === 1)       { sigAnio = anio;     sigMes = 2; }
+        else if (mes === 11) { sigAnio = anio + 1; sigMes = 2; }
+        else                 { sigAnio = anio;     sigMes = mes + 1; }
+        const sigVal = sigAnio * 100 + sigMes;
+        const habilitado = todosPendientes.includes(sigVal) ? sigVal : todosPendientes[0];
+        document.querySelectorAll(".cobro2-row[data-paid='false']").forEach(r => {
+          const val = parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes);
+          if (val !== habilitado) r.classList.add("bloqueado");
+        });
+        return;
+      }
+
+      const valores = Array.from(seleccionados)
+        .map(r => parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes))
+        .sort((a, b) => b - a);
+      const anioUlt = Math.floor(valores[0] / 100);
+      const mesUlt  = valores[0] % 100;
+
+      let sigAnio, sigMes;
+      if (mesUlt === 1)       { sigAnio = anioUlt;     sigMes = 2; }
+      else if (mesUlt === 11) { sigAnio = anioUlt + 1; sigMes = 2; }
+      else                    { sigAnio = anioUlt;     sigMes = mesUlt + 1; }
+      const sigVal = sigAnio * 100 + sigMes;
+
+      const pendientesNoSel = Array.from(document.querySelectorAll(".cobro2-row[data-paid='false']:not(.seleccionada)"))
+        .map(r => parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes))
+        .sort((a, b) => a - b);
+
+      const habilitado = pendientesNoSel.includes(sigVal) ? sigVal : (pendientesNoSel[0] || null);
+
+      document.querySelectorAll(".cobro2-row[data-paid='false']:not(.seleccionada)").forEach(r => {
+        const val = parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes);
+        if (val !== habilitado) r.classList.add("bloqueado");
+      });
+    }
+
+    function seleccionConsecutivaValida() {
+      const seleccionados = Array.from(document.querySelectorAll(".cobro2-row.seleccionada"));
+      if (seleccionados.length <= 1) return true;
+
+      const valores = seleccionados.map(r => parseInt(r.dataset.anio) * 100 + parseInt(r.dataset.id_mes)).sort((a, b) => a - b);
+      for (let i = 1; i < valores.length; i++) {
+        const anioAnt = Math.floor(valores[i - 1] / 100), mesAnt = valores[i - 1] % 100;
+        const anioAct = Math.floor(valores[i] / 100), mesAct = valores[i] % 100;
+        let expAnio, expMes;
+        if (mesAnt === 1) { expAnio = anioAnt; expMes = 2; }
+        else if (mesAnt === 11) { expAnio = anioAnt + 1; expMes = 2; }
+        else { expAnio = anioAnt; expMes = mesAnt + 1; }
+        if (anioAct !== expAnio || mesAct !== expMes) return false;
+      }
+      return true;
+    }
+
+    // ===========================
+    // CLICK EN FILA
+    // ===========================
+    function onClickRow(row) {
+      const paid = row.dataset.paid === "true";
+
+      if (row.classList.contains("bloqueado")) {
+        row.classList.add("cobro2-vibrar");
+        setTimeout(() => row.classList.remove("cobro2-vibrar"), 300);
+        showAlert("Los meses se pagan en orden consecutivo.", "warning");
+        return;
+      }
+
+      if (!paid) {
+        document.querySelectorAll(".cobro2-row.seleccionada-pago").forEach(r => r.classList.remove("seleccionada-pago"));
+        pagoSeleccionado = null;
+        updateToolbarButtons();
+
+        row.classList.toggle("seleccionada");
+        const check = row.querySelector(".cuota-check");
+        if (check) check.checked = row.classList.contains("seleccionada");
 
         if (!seleccionConsecutivaValida()) {
-          mes.classList.toggle("selected");
-          actualizarCheckIcon(mes);
-          mes.classList.add("vibrar");
-          setTimeout(() => mes.classList.remove("vibrar"), 300);
+          row.classList.toggle("seleccionada");
+          if (check) check.checked = row.classList.contains("seleccionada");
+          row.classList.add("cobro2-vibrar");
+          setTimeout(() => row.classList.remove("cobro2-vibrar"), 300);
           showAlert("Solo podés seleccionar meses consecutivos.", "warning");
           return;
         }
 
+        refreshBlocks();
+        recalcularBloqueos();
         actualizarImporteAuto();
-        setTimeout(() => recalcularBloqueos(), 0);
-
+        updateToolbarButtons();
         return;
       }
 
-      document.querySelectorAll(".month.selected").forEach(m => {
-        m.classList.remove("selected");
-        actualizarCheckIcon(m);
+      // Fila pagada: seleccionar/deseleccionar todo el grupo del mismo pago.
+      document.querySelectorAll(".cobro2-row.seleccionada").forEach(r => {
+        r.classList.remove("seleccionada");
+        const cb = r.querySelector(".cuota-check");
+        if (cb) cb.checked = false;
       });
+      refreshBlocks();
+      recalcularBloqueos();
       actualizarImporteAuto();
-      setTimeout(() => recalcularBloqueos(), 0);
 
-      const pagoId = mes.dataset.pago;
+      const pagoId = row.dataset.pago;
       if (!pagoId) return;
 
-      const yaSeleccionado = mes.classList.contains("selected-pago");
-      document.querySelectorAll(".month").forEach(m => m.classList.remove("selected-pago"));
+      const yaSeleccionado = row.classList.contains("seleccionada-pago");
+      document.querySelectorAll(".cobro2-row.seleccionada-pago").forEach(r => r.classList.remove("seleccionada-pago"));
 
       if (!yaSeleccionado) {
-        document.querySelectorAll(`.month[data-pago='${pagoId}']`).forEach(m => {
-          m.classList.add("selected-pago");
-        });
+        document.querySelectorAll(`.cobro2-row[data-pago="${pagoId}"]`).forEach(r => r.classList.add("seleccionada-pago"));
         pagoSeleccionado = pagoId;
-        if (btnEliminar) btnEliminar.classList.remove("disabled");
-        if (btnImprimir) btnImprimir.classList.remove("disabled");
       } else {
         pagoSeleccionado = null;
-        if (btnEliminar) btnEliminar.classList.add("disabled");
-        if (btnImprimir) btnImprimir.classList.add("disabled");
       }
+      refreshBlocks();
+      updateToolbarButtons();
     }
 
-    // ===========================
-    // ELIMINAR PAGO
-    // ===========================
-    if (btnEliminar) {
-      btnEliminar.addEventListener("click", async () => {
-        if (!pagoSeleccionado) return;
-        if (!confirm("¿Eliminar el pago completo?")) return;
-
-        const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/`, { method: "DELETE" });
-
-        if (resp && resp.ok) {
-          pagoSeleccionado = null;
-          btnEliminar.classList.add("disabled");
-          if (btnImprimir) btnImprimir.classList.add("disabled");
-          await cargarMesesPendientes();
-        } else {
-          alert("Error eliminando el pago.");
-        }
+    function refreshBlocks() {
+      document.querySelectorAll(".cobro2-block").forEach(block => {
+        const activa = block.querySelector(".cobro2-row.seleccionada, .cobro2-row.seleccionada-pago");
+        block.classList.toggle("seleccionado", !!activa);
       });
     }
 
+    function updateToolbarButtons() {
+      const hayPendienteSel = document.querySelector(".cobro2-row.seleccionada[data-paid='false']");
+      const hayPagoSel = !!pagoSeleccionado;
+      btnPagar.classList.toggle("activo", !!hayPendienteSel);
+      btnImprimir.classList.toggle("activo", hayPagoSel);
+      btnEliminar.classList.toggle("activo", hayPagoSel);
+    }
+
     // ===========================
-    // SUMAR IMPORTES
+    // SELECCIONAR ADEUDADAS (selecciona toda la racha de deuda paga-ble)
+    // ===========================
+    btnSeleccionarAdeudadas.addEventListener("click", () => {
+      let avanzo = true;
+      while (avanzo) {
+        avanzo = false;
+        recalcularBloqueos();
+        document.querySelectorAll(".cobro2-row[data-paid='false']:not(.bloqueado):not(.seleccionada)").forEach(row => {
+          row.classList.add("seleccionada");
+          const cb = row.querySelector(".cuota-check");
+          if (cb) cb.checked = true;
+          avanzo = true;
+        });
+      }
+      refreshBlocks();
+      recalcularBloqueos();
+      actualizarImporteAuto();
+      updateToolbarButtons();
+    });
+
+    // ===========================
+    // SUMAR IMPORTES (valores vigentes)
     // ===========================
     async function actualizarImporteAuto() {
-      try {
-        const seleccionados = document.querySelectorAll(".month.selected");
-        if (!seleccionados.length) { document.getElementById("importe").value = ""; return; }
+      const seleccionados = document.querySelectorAll(".cobro2-row.seleccionada");
+      if (!seleccionados.length) { importeTotalInput.value = ""; return; }
 
-        let total = 0;
+      let total = 0;
+      for (const r of seleccionados) {
+        const anio = parseInt(r.dataset.anio);
+        const idMes = parseInt(r.dataset.id_mes);
+        const concepto = idMes === 1 ? CONCEPTO_INSCRIPCION_ID : CONCEPTO_CUOTA_ID;
+        const mesRef = idMes >= 3 ? idMes : 1;
+        const fechaRef = `${anio}-${String(mesRef).padStart(2, "0")}-01`;
 
-        for (const m of seleccionados) {
-          const anio = parseInt(m.dataset.anio);
-          const idMes = parseInt(m.dataset.id_mes);
-
-          const concepto = idMes === 1 ? CONCEPTO_INSCRIPCION_ID : CONCEPTO_CUOTA_ID;
-          const mesRef = idMes >= 3 ? idMes : 1;
-          const fechaRef = `${anio}-${String(mesRef).padStart(2, "0")}-01`;
-
-          const resp = await authFetch(
-            `${API_BASE}/api/valores/vigente/?carrera=${carreraSeleccionadaId}&concepto=${concepto}&fecha=${fechaRef}`
-          );
-          if (!resp || !resp.ok) continue;
-
-          const data = await resp.json();
-          total += parseFloat(data.importe) || 0;
-        }
-
-        document.getElementById("importe").value = total.toFixed(2);
-      } catch (err) {
-        console.error("Error sumando importes:", err);
+        const resp = await authFetch(`${API_BASE}/api/valores/vigente/?carrera=${carreraSeleccionadaId}&concepto=${concepto}&fecha=${fechaRef}`);
+        if (!resp || !resp.ok) continue;
+        const data = await resp.json();
+        total += parseFloat(data.importe) || 0;
       }
+      importeTotalInput.value = total.toFixed(2);
     }
+
+    // ===========================
+    // MÉTODO DE PAGO (campos condicionales por descripción, no por ID)
+    // ===========================
+    metodoSelect.addEventListener("change", () => {
+      const opt = metodoSelect.selectedOptions[0];
+      const desc = (opt && opt.dataset.desc) || "";
+      campoTransferencia.classList.toggle("oculto", !desc.includes("transferencia"));
+      campoCheque.classList.toggle("oculto", !desc.includes("cheque"));
+    });
+
+    // ===========================
+    // MODAL: registrar pago
+    // ===========================
+    btnPagar.addEventListener("click", () => {
+      if (!btnPagar.classList.contains("activo")) return;
+      formError.style.display = "none";
+      cobroForm.reset();
+      importeTotalInput.value = document.querySelector(".cobro2-row.seleccionada[data-paid='false']") ? importeTotalInput.value : "";
+      actualizarImporteAuto();
+      modalPago.style.display = "flex";
+    });
+    window.cerrarModalPago = function () { modalPago.style.display = "none"; };
+    modalPago.addEventListener("click", (e) => { if (e.target === modalPago) modalPago.style.display = "none"; });
+
+    // ===========================
+    // IMPRIMIR / ELIMINAR
+    // ===========================
+    btnImprimir.addEventListener("click", () => {
+      if (!pagoSeleccionado) return;
+      window.open(`/cobros/comprobante/${pagoSeleccionado}/`, "_blank");
+    });
+
+    btnEliminar.addEventListener("click", async () => {
+      if (!pagoSeleccionado) return;
+      const ok = await showConfirm("¿Eliminar el pago completo? Las cuotas vuelven a quedar pendientes.", "Eliminar pago");
+      if (!ok) return;
+
+      const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/`, {
+        method: "DELETE",
+        headers: { "X-CSRFToken": csrftoken },
+      });
+      if (resp && resp.ok) {
+        pagoSeleccionado = null;
+        showAlert("Pago eliminado correctamente.");
+        await cargarMesesPendientes();
+        cargarStatsHoy();
+      } else {
+        showAlert("No se pudo eliminar el pago.", "error");
+      }
+    });
 
     // ===========================
     // REGISTRAR PAGO
     // ===========================
-    if (form) {
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
+    cobroForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      formError.style.display = "none";
 
-        const mesesMarcados = document.querySelectorAll(".month.selected");
-        if (!mesesMarcados.length) { showAlert("Seleccioná al menos un mes.", "warning"); return; }
+      const mesesMarcados = document.querySelectorAll(".cobro2-row.seleccionada[data-paid='false']");
+      if (!mesesMarcados.length) { showAlert("Seleccioná al menos un mes.", "warning"); return; }
+      if (!metodoSelect.value) { showAlert("Seleccioná un método de pago.", "warning"); return; }
+      if (!carreraSeleccionadaId) { showAlert("Seleccioná una carrera primero.", "warning"); return; }
 
-        const metodo = metodoSelect.value;
-        if (!metodo) { showAlert("Seleccioná un método de pago.", "warning"); return; }
+      const meses = [];
+      for (const r of mesesMarcados) {
+        const idMes = parseInt(r.dataset.id_mes);
+        const anio = parseInt(r.dataset.anio);
+        const concepto = idMes === 1 ? CONCEPTO_INSCRIPCION_ID : CONCEPTO_CUOTA_ID;
+        const mesRef = idMes >= 3 ? idMes : 1;
+        const fechaRef = `${anio}-${String(mesRef).padStart(2, "0")}-01`;
 
-        if (!carreraSeleccionadaId) { showAlert("Seleccioná una carrera primero.", "warning"); return; }
+        let importeMes = 0;
+        try {
+          const resp = await authFetch(`${API_BASE}/api/valores/vigente/?carrera=${carreraSeleccionadaId}&concepto=${concepto}&fecha=${fechaRef}`);
+          if (resp && resp.ok) importeMes = parseFloat((await resp.json()).importe) || 0;
+        } catch (_) {}
 
-        const meses = [];
+        meses.push({ carrera: carreraSeleccionadaId, mes: idMes, anio, concepto, importe: importeMes });
+      }
 
-        for (const m of mesesMarcados) {
-          const idMes = parseInt(m.dataset.id_mes);
-          const anio = parseInt(m.dataset.anio);
+      const importeTotal = meses.reduce((acc, m) => acc + m.importe, 0);
+      if (importeTotal <= 0) {
+        showAlert("No se pudo calcular el importe. Verificá los valores configurados.", "warning");
+        return;
+      }
 
-          const concepto = idMes === 1 ? CONCEPTO_INSCRIPCION_ID : CONCEPTO_CUOTA_ID;
-          const mesRef = idMes >= 3 ? idMes : 1;
-          const fechaRef = `${anio}-${String(mesRef).padStart(2, "0")}-01`;
+      const btnGuardar = document.getElementById("btnGuardarPago");
+      btnGuardar.disabled = true;
 
-          let importeMes = 0;
-          try {
-            const r = await authFetch(
-              `${API_BASE}/api/valores/vigente/?carrera=${carreraSeleccionadaId}&concepto=${concepto}&fecha=${fechaRef}`
-            );
-            if (r && r.ok) {
-              const v = await r.json();
-              importeMes = parseFloat(v.importe) || 0;
-            }
-          } catch (_) { }
+      try {
+        const resp = await authFetch(`${API_BASE}/ctacte/registrar-pago/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrftoken },
+          body: JSON.stringify({
+            id_alumno: alumnoSeleccionado.id_alumno,
+            id_metodo_pago: parseInt(metodoSelect.value),
+            meses,
+            importe_total: importeTotal,
+          }),
+        });
+        if (!resp) return;
+        const data = await resp.json();
 
-          meses.push({
-            carrera: carreraSeleccionadaId,
-            mes: idMes,
-            anio: anio,
-            concepto: concepto,
-            importe: importeMes,
-          });
-        }
-
-        const importeTotal = meses.reduce((acc, m) => acc + m.importe, 0);
-
-        if (importeTotal <= 0) {
-          showAlert("No se pudo calcular el importe. Verificá los valores configurados.", "warning");
+        if (!resp.ok || data.error) {
+          formError.textContent = data.error || "No se pudo registrar el pago.";
+          formError.style.display = "block";
           return;
         }
 
-        const payload = {
-          id_alumno: alumnoSeleccionado.id_alumno,
-          id_metodo_pago: parseInt(metodo),
-          meses,
-          importe_total: importeTotal,
-        };
+        showAlert("Pago registrado correctamente.", "success");
+        cerrarModalPago();
+        await cargarMesesPendientes();
+        cargarStatsHoy();
 
-        try {
-          const resp = await authFetch(`${API_BASE}/ctacte/registrar-pago/`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
+        if (data.id_pago) window.open(`/cobros/comprobante/${data.id_pago}/`, "_blank");
+      } catch (err) {
+        console.error("Error registrando pago:", err);
+        formError.textContent = "Error al guardar el pago.";
+        formError.style.display = "block";
+      } finally {
+        btnGuardar.disabled = false;
+      }
+    });
 
-          if (!resp) return;
-          const data = await resp.json();
-
-          if (!resp.ok || data.error) {
-            showAlert("Error: " + (data.error || "No se pudo registrar el pago."), "error");
-            return;
-          }
-
-          showAlert("Pago registrado correctamente.", "success");
-          form.reset();
-          await cargarMesesPendientes();
-
-          if (data.id_pago) window.open(`/cobros/comprobante/${data.id_pago}/`, "_blank");
-
-        } catch (err) {
-          console.error("Error registrando pago:", err);
-          showAlert("Error al guardar el pago.", "error");
-        }
-      });
-    }
     // ===========================
-    // PRESELECCIÓN POR URL
+    // PRESELECCIÓN POR URL (?alumno=&carrera=) — usado por "Ir a cobros" desde Alumnos
     // ===========================
     const params = new URLSearchParams(window.location.search);
-    const alumnoId = params.get("alumno");
-    const carreraId = params.get("carrera");
+    const alumnoIdUrl = params.get("alumno");
+    const carreraIdUrl = params.get("carrera");
 
-    if (alumnoId) {
-      authFetch(`${API_BASE}/api/alumnos/${alumnoId}/`).then(async resp => {
-        if (!resp) return;
-        const alumno = await resp.json();
-        const carreras = alumno.carreras || [];
-
-        // Llenar el buscador
-        buscador.value = `${alumno.apellido}, ${alumno.nombre}`;
-        alumnoSeleccionado = alumno;
-
-        renderAlumnoCard(alumno);
-        document.querySelector(".cobro-layout")?.classList.add("cobros-activo");
-
-        if (carreras.length === 0) return;
-
-        if (carreras.length === 1 || !carreraId) {
-          // Una sola carrera → cargar directo
-          carreraSeleccionadaId = carreras[0].id_carrera;
-          await cargarMesesPendientes();
-        } else {
-          // Varias carreras → mostrar selector y hacer click en la correcta
-          mostrarSelectorCarreras(carreras);
-          const carreraIdInt = parseInt(carreraId);
-          setTimeout(() => {
-            const btn = document.querySelector(
-              `.btn-seleccionar-carrera[data-id="${carreraIdInt}"]`
-            );
-            if (btn) btn.click();
-          }, 200);
+    async function init() {
+      cargarStatsHoy();
+      if (alumnoIdUrl) {
+        const resp = await authFetch(`${API_BASE}/api/alumnos/${alumnoIdUrl}/`);
+        if (resp && resp.ok) {
+          const alumno = await resp.json();
+          await seleccionarAlumno(alumno);
+          if (carreraIdUrl) {
+            const chip = carreraChipsWrap.querySelector(`.cobro2-carrera-chip[data-id="${carreraIdUrl}"]`);
+            if (chip) chip.click();
+          }
+          return;
         }
-      });
+      }
+      cargarUltimosCobros();
     }
+    init();
   });
 })();

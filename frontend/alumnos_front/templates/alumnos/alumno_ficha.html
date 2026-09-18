@@ -92,7 +92,8 @@
     );
     if (!res.ok) { document.getElementById("historial-contenido").innerHTML = '<p style="color:var(--text-muted)">Sin registros.</p>'; return; }
 
-    const data = await res.json();
+    const respuesta = await res.json();
+    const data = respuesta.resultados || [];
     const cont = document.getElementById("historial-contenido");
 
     if (!data.length) {

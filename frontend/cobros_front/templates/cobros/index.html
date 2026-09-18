@@ -1,130 +1,186 @@
 {% extends "shared/base.html" %}
 {% load static %}
-{% block title %}Cobros{% endblock %}
+{% block title %}Nuevo Cobro | SiGeCo{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="cobro2-page">
 
-  <div class="form-header" style="margin-bottom: 1.25rem;">
+  <div class="form-header">
     <h1>Nuevo Cobro</h1>
-    <a href="{% url 'cobros_front:listado_cobros' %}" class="btn-secundario">← Volver al listado</a>
+    <a href="{% url 'cobros_front:listado_cobros' %}" class="btn-secundario">← Ver listado completo</a>
   </div>
 
-  <!-- Buscador -->
-  <div class="cobro-search-wrap">
-    <label for="buscador">Buscar alumno</label>
-    <div style="position:relative; max-width:440px;">
-      <input type="text" id="buscador" placeholder="Nombre, Apellido o Documento"
-        autocomplete="off" class="form-control" />
-      <div id="sugerencias" class="suggestions-box"></div>
+  <!-- ===== STATS DE HOY + ACCESO RÁPIDO A DEUDORES ===== -->
+  <div class="cobro2-stats-row">
+    <div class="cobro2-stat-tile">
+      <span class="material-icons icon-primary">payments</span>
+      <div>
+        <p class="valor" id="statCantidadHoy">—</p>
+        <p class="label">Cobros hoy</p>
+      </div>
     </div>
+    <div class="cobro2-stat-tile">
+      <span class="material-icons icon-success">savings</span>
+      <div>
+        <p class="valor" id="statRecaudadoHoy">—</p>
+        <p class="label">Recaudado hoy</p>
+      </div>
+    </div>
+    <button type="button" id="chipDeudores" class="cobro2-chip-deudores">
+      <span class="material-icons">warning</span>
+      <span><strong id="statDeudores">—</strong> alumnos con cuotas pendientes</span>
+      <span class="material-icons arrow">chevron_right</span>
+    </button>
   </div>
 
-  <!-- Card del alumno seleccionado -->
-  <div id="alumnoCard" class="alumno-card-cobro" style="display:none;"></div>
+  <div class="cobro2-layout">
 
-  <!-- Panel principal (meses + detalle) -->
-  <div class="cobro-layout">
-
-    <!-- Barra de acciones sobre pago ya registrado -->
-    <div class="cobro-toolbar-row">
-      <button id="btnImprimirPago" class="button-predeterminado btn-secondary disabled">
-        <span class="material-icons" style="font-size:1.1rem;vertical-align:middle;">print</span>
-        Imprimir
+    <!-- ===== TOOLBAR (solo con un alumno abierto) ===== -->
+    <div class="cobro2-toolbar oculto" id="toolbar">
+      <button type="button" id="btnPagar" class="cobro2-toolbar-btn variante-pagar">
+        <span class="material-icons">payments</span> Pagar
       </button>
-      <button id="btnEliminarPago" class="button-predeterminado btn-danger disabled">
-        <span class="material-icons" style="font-size:1.1rem;vertical-align:middle;">delete</span>
-        Eliminar
+      <button type="button" id="btnImprimir" class="cobro2-toolbar-btn variante-imprimir">
+        <span class="material-icons">print</span> Imprimir
+      </button>
+      <button type="button" id="btnEliminar" class="cobro2-toolbar-btn variante-eliminar">
+        <span class="material-icons">delete</span> Eliminar
       </button>
     </div>
 
-    <!-- Meses + Detalle -->
-    <div class="cobro-main-row">
-
-      <!-- Izquierdo: meses -->
-      <div class="meses-container">
-        <h2>Meses</h2>
-        <div class="meses-placeholder">
-          <span class="material-icons">calendar_month</span>
-          <span>Buscá un alumno para ver sus cuotas</span>
-        </div>
+    <!-- ===== CARD PRINCIPAL ===== -->
+    <div class="cobro2-card">
+      <div class="cobro2-card-header">
+        <h2 id="cardHeaderTitulo">BUSCAR ALUMNO</h2>
+        <button type="button" id="btnSeleccionarAdeudadas" class="cobro2-link-btn oculto">Seleccionar adeudadas</button>
       </div>
 
-      <!-- Derecho: formulario de cobro -->
-      <div class="detalle-panel">
-        <form id="cobroForm">
-          {% csrf_token %}
-          <div class="detalle-container">
+      <div class="cobro2-body">
 
-            <!-- Método de Pago -->
-            <div class="form-group">
-              <h3>Método de pago</h3>
-              <select id="metodo_pago" name="metodo_pago" required>
-                <option value="">Seleccionar...</option>
-                {% for metodo in metodos %}
-                <option value="{{ metodo.id_metodo_pago }}">{{ metodo.descripcion }}</option>
-                {% endfor %}
-              </select>
+        <!-- Switcher de alumno (siempre visible, es el punto de entrada) -->
+        <div class="cobro2-switcher-wrap">
+          <button type="button" id="alumnoSwitcher" class="cobro2-switcher sin-seleccion">
+            <div id="alumnoAvatar" class="cobro2-switcher-avatar">
+              <span class="material-icons" style="font-size:20px;">search</span>
             </div>
-
-            <!-- Comprobante (solo transferencia) -->
-            <div class="form-group hidden" id="campo-comprobante">
-              <h3>N° de comprobante</h3>
-              <input type="text" id="nro_comprobante" name="nro_comprobante" placeholder="Ej: 12345678" />
+            <div class="cobro2-switcher-info">
+              <p id="alumnoNombre" class="cobro2-switcher-nombre">Buscar alumno...</p>
+              <p id="alumnoCarrera" class="cobro2-switcher-carrera">Nombre, apellido o documento</p>
             </div>
+            <span class="material-icons chevron">expand_more</span>
+          </button>
+          <button type="button" id="btnCerrarAlumno" class="cobro2-switcher-cerrar oculto" title="Volver al inicio">
+            <span class="material-icons">close</span>
+          </button>
 
-            <!-- Tarjeta (solo tarjeta) -->
-            <div class="form-group hidden" id="campo-tarjeta">
-              <h3>Seleccionar tarjeta</h3>
-              <select id="tarjeta" name="tarjeta">
-                <option value="">Seleccionar...</option>
-                <option value="marcos_juarez">Marcos Juárez</option>
-                <option value="coyspu">Coyspu</option>
-              </select>
+          <div id="alumnoDropdown" class="cobro2-dropdown" style="display:none;">
+            <div class="cobro2-dropdown-search">
+              <input type="text" id="buscadorAlumno" placeholder="Buscar alumno..." autocomplete="off">
             </div>
+            <div id="alumnoResultados"></div>
+          </div>
+        </div>
 
-            <!-- Importe -->
-            <div class="form-group">
-              <h3>Importe</h3>
-              <input type="number" id="importe" name="importe" placeholder="$0.00" required />
+        <!-- Selector de carrera (solo si el alumno cursa más de una) -->
+        <div id="carreraChips" class="cobro2-carrera-chips oculto"></div>
+
+        <!-- ===== ESTADO INICIAL: últimos cobros (sin alumno elegido) ===== -->
+        <div id="vistaInicio">
+          <p class="cobro2-subtitulo">Últimos cobros registrados</p>
+          <div id="ultimosCobros" class="cobro2-ultimos-list">
+            <div class="cobro2-ultimos-loading">Cargando…</div>
+          </div>
+        </div>
+
+        <!-- ===== ESTADO CON ALUMNO: tabs de año + cuotas ===== -->
+        <div id="vistaAlumno" class="oculto">
+          <div class="cobro2-year-row">
+            <div id="yearTabs" class="cobro2-year-tabs"></div>
+            <span id="pendienteBadge" class="cobro2-badge"></span>
+          </div>
+
+          <div class="cobro2-col-headers">
+            <div></div>
+            <div>Cuota</div>
+            <div>Método</div>
+            <div class="col-importe">Importe</div>
+          </div>
+
+          <div id="cuotasRows" class="cobro2-rows"></div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ===== MODAL: Registrar pago ===== -->
+<div id="modalPago" class="modal">
+  <div class="modal-content" style="max-width: 420px;">
+    <div class="modal-header">
+      <div class="modal-title">Registrar pago</div>
+      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalPago()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <form id="cobroForm">
+      {% csrf_token %}
+      <div class="modal-body">
+        <div class="form-error" id="formError"></div>
+        <div class="form-grid">
+          <div class="field form-col-full">
+            <label for="metodoPago">Método de pago</label>
+            <select id="metodoPago" name="metodo_pago" required>
+              <option value="">Seleccionar...</option>
+              {% for metodo in metodos %}
+              <option value="{{ metodo.id_metodo_pago }}" data-desc="{{ metodo.descripcion|lower }}">{{ metodo.descripcion }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field form-col-full oculto" id="campoTransferencia">
+            <label for="nroComprobante">N.º de comprobante</label>
+            <input type="text" id="nroComprobante" placeholder="Ej: 000123456">
+          </div>
+
+          <div class="field form-col-full oculto" id="campoCheque">
+            <label for="nroCheque">N.º de cheque</label>
+            <input type="text" id="nroCheque" placeholder="Ej: 00045678">
+          </div>
+
+          <div class="field form-col-full">
+            <label for="importeTotal">Importe total</label>
+            <div class="cobro2-importe-input-wrap">
+              <span class="signo">$</span>
+              <input type="number" id="importeTotal" name="importe" value="0" step="0.01" required>
             </div>
+          </div>
 
-            <!-- Recargo -->
-            <div class="form-group recargo">
-              <label class="toggle-label" for="recargo">
-                <span>Recargo</span>
-                <span class="toggle-switch">
-                  <input type="checkbox" id="recargo" name="recargo" />
-                  <span class="toggle-slider"></span>
-                </span>
+          <div class="field form-col-full">
+            <div class="cobro2-toggle-row">
+              <span class="label">Recargo</span>
+              <label class="cobro2-toggle">
+                <input type="checkbox" id="recargo">
+                <span class="slider"></span>
               </label>
             </div>
-
-            <!-- Botones del form -->
-            <div class="modal-buttons">
-              <button type="submit" class="button-predeterminado" id="btnGuardar">
-                <span class="material-icons" style="font-size:1.1rem;vertical-align:middle;">check</span>
-                Guardar
-              </button>
-              <button type="button" id="btnCancelar" class="btn-ghost-cobro">
-                <span class="material-icons" style="font-size:1.1rem;vertical-align:middle;">close</span>
-                Cancelar
-              </button>
-            </div>
-
-            <input type="hidden" id="mesesSeleccionados" name="mesesSeleccionados" />
           </div>
-        </form>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModalPago()">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnGuardarPago">Guardar</button>
+        </div>
       </div>
-
-    </div>
+    </form>
   </div>
-
 </div>
+
 {% endblock %}
 
 {% block extra_js %}

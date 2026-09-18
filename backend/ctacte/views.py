@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.db import transaction
+from django.db.models import Sum
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -484,4 +485,35 @@ class ResumenMesActual(APIView):
             "cuotas_total":     cuotas_total,
             "cuotas_pagadas":   cuotas_pagadas,
             "cuotas_pendientes": cuotas_pendientes,
+        })
+
+
+class ResumenCobrosHoy(APIView):
+    """
+    GET /ctacte/resumen-hoy/
+    Estado inicial de "Nuevo Cobro" (ver sigeco.md, análisis módulo Cobros):
+    cuántos cobros se registraron hoy, cuánto se recaudó, y cuántos alumnos
+    tienen al menos una cuota en deuda (mismo criterio que
+    mensajes/destinatarios.py::resolver_alumnos → solo_deudores).
+    """
+
+    def get(self, request):
+        # Rango de datetimes aware en vez de `fecha_pago__date=hoy` — mismo
+        # patrón que auditoria/views.py::_rango_de_fechas, evita el bug de
+        # `__date` con USE_TZ=True cuando las tablas de zona horaria de MySQL
+        # no están cargadas en este entorno.
+        hoy = timezone.localdate()
+        inicio = timezone.make_aware(datetime(hoy.year, hoy.month, hoy.day))
+        fin = inicio + timedelta(days=1)
+
+        pagos_hoy = Pago.objects.filter(fecha_pago__gte=inicio, fecha_pago__lt=fin)
+        cantidad = pagos_hoy.count()
+        total = pagos_hoy.aggregate(total=Sum('importe_total'))['total'] or 0
+
+        deudores = Cuota.objects.filter(estado_id__in=[2, 3]).values('alumno_id').distinct().count()
+
+        return Response({
+            "cobros_hoy":     cantidad,
+            "recaudado_hoy":  float(total),
+            "deudores":       deudores,
         })
