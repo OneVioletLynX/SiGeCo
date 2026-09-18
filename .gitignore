@@ -1,3 +1,14 @@
 __pycache__/
 *.pyc
 credentials.json
+
+# Logs locales de los servidores de desarrollo
+*.log
+
+
+# Copia temporal de requirements.txt (el original está en UTF-16, ver sigeco.md)
+backend/requirements_utf8.txt
+
+# Notas/bitácora de contexto de trabajo (uso local, no se comparte en el repo)
+/sigeco.md
+/estilos.md
