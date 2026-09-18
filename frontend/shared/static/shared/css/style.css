@@ -7,6 +7,11 @@
   --color-primary:        #053D4E;
   --color-primary-dark:   #032d38;
   --color-primary-light:  #e3f0f4;
+  --color-accent:         #0a6982;
+
+  --color-info:           #2563eb;
+  --color-info-dark:      #1d4ed8;
+  --color-info-light:     #eff6ff;
 
   --background-body:      #f9fafb;
   --background-color:     #ffffff;
@@ -113,6 +118,11 @@ th.asc img    { transform: rotate(180deg); }
   transition: opacity 0.2s;
 }
 .button-predeterminado:hover { opacity: 0.88; }
+.button-predeterminado:disabled,
+.btn-secundario:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .button-predeterminado .text { color: #fff; }
 .button-predeterminado img {
   width: 17px;
@@ -217,6 +227,9 @@ input.has-error, select.has-error {
   margin-top: 3px;
   display: block;
   min-height: 16px;
+}
+.required {
+  color: var(--color-danger);
 }
 
 /* =====================================================
