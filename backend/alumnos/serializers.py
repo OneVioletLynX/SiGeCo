@@ -134,6 +134,13 @@ class AlumnoSerializer(serializers.ModelSerializer):
         check_unique("email")
         check_unique("legajo")
 
+        # Alta: no se puede inscribir en una carrera dada de baja
+        carrera_id = data.get("id_carrera")
+        if carrera_id and not instance:
+            from carreras.models import Carrera
+            if not Carrera.objects.filter(pk=carrera_id, id_estado_id=1).exists():
+                raise serializers.ValidationError({"id_carrera": "La carrera no existe o está dada de baja."})
+
         return data
 
     # --------------------------------------------------
@@ -164,35 +171,11 @@ class AlumnoSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        carrera_id = validated_data.pop("id_carrera", None)
-        estado_id  = validated_data.pop("id_estado",  None)
-
-        instance = super().update(instance, validated_data)
-
-        carrera_actual = CarreraCursada.objects.filter(
-            alumno_id=instance.id_alumno
-        ).first()
-
-        if not carrera_actual and carrera_id:
-            CarreraCursada.objects.create(
-                alumno_id=instance.id_alumno,
-                carrera_id=carrera_id,
-                id_estado_id=estado_id or 1,
-            )
-            return instance
-
-        if carrera_actual:
-            if estado_id:
-                carrera_actual.id_estado_id = estado_id
-
-            if carrera_id and carrera_id != carrera_actual.carrera_id:
-                carrera_actual.delete()
-                CarreraCursada.objects.create(
-                    alumno_id=instance.id_alumno,
-                    carrera_id=carrera_id,
-                    id_estado_id=estado_id or 1,
-                )
-            else:
-                carrera_actual.save()
-
-        return instance
+        # Editar un alumno solo toca sus datos personales/de contacto. Las
+        # carreras se manejan con sus propios endpoints (agregar / quitar /
+        # baja-reactivación). Antes, si llegaba otro id_carrera, se BORRABA la
+        # cursada vieja y se creaba una nueva (perdiendo año de ingreso y
+        # estado) y solo se miraba la primera carrera — ver sigeco.md, Sesión 16.
+        for campo in ("id_carrera", "id_estado", "anio_ingreso"):
+            validated_data.pop(campo, None)
+        return super().update(instance, validated_data)

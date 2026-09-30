@@ -86,17 +86,29 @@ class AlumnoDetail(APIView):
         alumno = get_object_or_404(Alumno, pk=pk)
 
         if list(request.data.keys()) == ['id_estado']:
-            nuevo_estado = request.data.get('id_estado')
-            carrera = alumno.carreras_cursadas.first()
-            if not carrera:
+            # Baja / reactivación del ALUMNO: afecta a todas sus carreras (antes
+            # solo tocaba la primera cursada — un alumno con 2 carreras seguía
+            # activo en la otra y se le seguían generando cuotas).
+            #   Baja (2):       Activo/Ingresante → Inactivo
+            #   Reactivar (1):  Inactivo → Activo  (Finalizado/Eliminado no se tocan)
+            try:
+                nuevo_estado = int(request.data.get('id_estado'))
+            except (TypeError, ValueError):
+                return Response({"error": "Estado inválido"}, status=400)
+            cursadas = alumno.carreras_cursadas.all()
+            if not cursadas.exists():
                 return Response({"error": "El alumno no tiene carrera asociada"}, status=400)
-            carrera.id_estado_id = nuevo_estado
-            carrera.save()
+            if nuevo_estado == 2:
+                afectadas = cursadas.filter(id_estado_id__in=[1, 5]).update(id_estado_id=2)
+            elif nuevo_estado == 1:
+                afectadas = cursadas.filter(id_estado_id=2).update(id_estado_id=1)
+            else:
+                return Response({"error": "Solo se admite baja (2) o reactivación (1)"}, status=400)
             accion = 'BAJA' if nuevo_estado == 2 else 'MODIFICACION'
             label  = 'Baja'  if nuevo_estado == 2 else 'Reactivación'
             registrar(request, accion, 'alumno',
-                      f"{label} de alumno: {alumno.apellido}, {alumno.nombre}", pk)
-            return Response({"status": "estado actualizado"})
+                      f"{label} de alumno: {alumno.apellido}, {alumno.nombre} ({afectadas} carrera/s)", pk)
+            return Response({"status": "estado actualizado", "carreras_afectadas": afectadas})
 
         serializer = AlumnoSerializer(alumno, data=request.data, partial=True)
         if serializer.is_valid():

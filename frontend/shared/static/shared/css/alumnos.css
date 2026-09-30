@@ -1,13 +1,9 @@
 /* --- Tabla de alumnos --- */
 
-#btnAltaAlumno {
-  background-color: var(--verde);
-}
-
-
 #tablaAlumnos {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 15px;
   text-align: left;
 }
@@ -19,37 +15,23 @@
 
 #tablaAlumnos thead {
   background-color: #f4f4f4;
-  position: sticky;
-  top: 0; /* fija el encabezado si hay scroll */
-  z-index: 2;
-}
-
-#tablaAlumnos tbody tr:nth-child(even) {
-  background-color: #fafafa;
 }
 
 #tablaAlumnos tbody tr:hover {
   background-color: var(--background-hover);
 }
 
-#tablaAlumnos tbody {
-  display: table-row-group;
-  max-height: none;
-  overflow-y: visible;
-}
-
-
-#tablaAlumnos thead, #tablaAlumnos tbody tr {
-  display: table;
-  width: 100%;
-  table-layout: fixed;
-}
-
-/* Centrar encabezado y contenido de la columna Acciones */
+/* Centrar encabezado y contenido de la columna Acciones.
+   El ancho tiene que alcanzar para el título "ACCIONES" (mayúsculas +
+   letter-spacing, con nowrap): con 72px se desbordaba hacia la derecha
+   y quedaba pegado al borde de la grilla, descentrado del botón ⋮. */
 th.acciones-col,
 td.acciones-col {
+    width: 110px;
     text-align: center !important;
 }
+
+/* Encabezados ordenables: estilos globales en style.css (ordenador.js) */
 
 /* Si los botones están en un contenedor flex, también centrarlos */
 td.acciones-col .acciones {
@@ -72,75 +54,126 @@ td.acciones-col .acciones {
   margin-bottom: 40px;
 }
 
-.form-section h2 {
-  margin-bottom: 20px;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 10px;
+/* Wizard: cada paso solo se ve cuando tiene .active */
+.form-step { display: none; }
+.form-step.active { display: block; }
+
+.form-stepper {
+  display: flex;
+  align-items: center;
+  margin-bottom: 2rem;
+}
+.form-stepper-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.form-stepper-circle {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.form-stepper-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.form-stepper-step.active .form-stepper-circle {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+.form-stepper-step.done .form-stepper-circle {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.form-stepper-step.active .form-stepper-label,
+.form-stepper-step.done .form-stepper-label {
+  color: var(--text-title-color);
+}
+.form-stepper-line {
+  flex: 1;
+  height: 2px;
+  background: var(--border-color);
+  margin: 0 0.75rem;
 }
 
-.grid-2 {
+/* Mismo patrón .field/.form-grid/.form-col-full/.fieldset-title que ya usan
+   carreras.css/cobros.css/mensajes.css (ver estilos.md, label fijo arriba
+   en vez del floating label que tenía este módulo). */
+
+.form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
+.form-col-full { grid-column: span 2; }
 
-.input-field {
+.fieldset-title {
   display: flex;
-  flex-direction: column;
-  
+  align-items: center;
+  gap: 0.4rem;
+  margin: 1.4rem 0 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-title-color);
+}
+.fieldset-title:first-child { margin-top: 0; }
+.fieldset-title .material-icons { font-size: 17px; color: var(--color-primary); }
+
+.field label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
-.input-field {
-  position: relative;
+.field input,
+.field select {
   width: 100%;
-}
-
-.input-field input,
-.input-field select {
-  width: 100%;
-  height: 55px;
-  padding: 9px 15px 0 15px;
-  font-size: 16px;
-  border: none;
-  border-bottom: 2px solid #ccc;
-  /* border-radius: 8px; */
+  height: 38px;
+  padding: 0 0.75rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: inherit;
   outline: none;
-  background: transparent;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.15s;
 }
 
-/* Label */
-.input-field label {
-  position: absolute;
-  /* left: 15px; */
-  top: 18px;
-  font-size: 16px;
-  color: #777;
-  pointer-events: none;
-  transition: all 0.2s ease;
-  background: white;
-  padding: 0 4px;
-}
-
-/* Cuando está en foco O tiene valor */
-.input-field input:focus + label,
-.input-field input:not(:placeholder-shown) + label,
-.input-field select:focus + label,
-.input-field select:not([value=""]) + label {
-  top: -8px;
-  font-size: 13px;
-
+.field input:focus,
+.field select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(5, 61, 78, 0.1);
 }
 
 .text-helper {
   display: block;
   font-size: 12px;
-  color: #777;
+  color: var(--text-muted);
   margin-top: 4px;
-  margin-left: 7px;
 }
 
-.input-field.has-error .text-helper {
+.field.has-error .text-helper {
   opacity: 0;
   height: 0;
   margin: 0;
@@ -153,61 +186,82 @@ td.acciones-col .acciones {
   gap: 20px;
 }
 
-
-
-.rojo {
-  color: #e53935;
-}
-
 /* ================= ERROR STATE ================= */
 
-.input-field.has-error input,
-.input-field.has-error select {
-  border-color: #c62828;
+.field.has-error input,
+.field.has-error select {
+  border-color: var(--color-danger);
 }
 
-.input-field.has-error label {
-  color: #c62828;
+.field.has-error label {
+  color: var(--color-danger);
 }
 
-/* Si está en focus y tiene error, sigue rojo */
-.input-field.has-error input:focus,
-.input-field.has-error select:focus {
-  border-color: #c62828;
+.field.has-error input:focus,
+.field.has-error select:focus {
+  border-color: var(--color-danger);
 }
 
-/* Cuando el label flota y hay error */
-.input-field.has-error input:focus + label,
-.input-field.has-error input:not(:placeholder-shown) + label,
-.input-field.has-error select:focus + label,
-.input-field.has-error select:not([value=""]) + label {
-  color: #c62828;
+.modal-buttons {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
 }
 
-.modal{
-  position: fixed;
-  inset:0;
-  background: rgba(0,0,0,0.4);
-  display:flex;
-  align-items:center;
-  justify-content:center;
+.chip-carrera { background: #f3f4f6; color: var(--text-color); }
+
+.modal-content h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--text-title-color); }
+.modal-subtitulo { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.2rem; }
+.modal-msg { font-size: 0.85rem; margin-top: 0.4rem; min-height: 1rem; }
+
+.carreras-actuales { margin-bottom: 1.2rem; }
+.carreras-actuales h4 {
+  font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.6rem;
 }
 
-.modal-content{
-  background:white;
-  padding:20px;
-  border-radius:8px;
-  width:350px;
+.carrera-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  border-radius: 20px; padding: 4px 12px;
+  font-size: 0.82rem; font-weight: 600;
+  margin: 0.2rem 0.2rem 0.2rem 0;
 }
 
-.hidden{
-  display:none;
+.agregar-carrera-section {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 1.2rem; margin-top: 0.5rem;
+}
+.agregar-carrera-section h4 { font-size: 0.85rem; font-weight: 600; color: #374151; margin-bottom: 0.8rem; }
+
+.agregar-carrera-row {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 0.6rem; margin-bottom: 0.8rem;
+}
+.agregar-carrera-row select {
+  padding: 0.5rem 0.8rem; border: 1px solid #d1d5db;
+  border-radius: 8px; font-size: 0.9rem; width: 100%; background: #fff;
 }
 
-.modal-buttons{
-  margin-top:15px;
-  display:flex;
-  gap:10px;
+.btn-modal-primario {
+  background: var(--color-primary); color: #fff; border: none;
+  border-radius: 8px; padding: 0.55rem 1.2rem;
+  font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+}
+.btn-modal-primario:hover     { opacity: 0.88; }
+.btn-modal-primario:disabled  { opacity: 0.6; cursor: not-allowed; }
+
+.btn-modal-secundario {
+  background: #f3f4f6; color: #374151; border: none;
+  border-radius: 8px; padding: 0.55rem 1.2rem;
+  font-size: 0.9rem; font-weight: 500; cursor: pointer;
+}
+.btn-modal-secundario:hover { background: #e5e7eb; }
+
+.btn-modal-link {
+  background: none; border: none; color: #6b7280;
+  font-size: 0.85rem; cursor: pointer;
+  padding: 0.55rem 0.5rem; text-decoration: underline;
 }
 
 /* Menú tres puntos — dropdown visible fuera de la tabla */
@@ -228,6 +282,86 @@ td.acciones-col {
   overflow: visible !important;
 }
 
-.dropdown-menu-alumno {
-  position: fixed !important;
+.btn-menu-alumno {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  transition: background 0.15s;
 }
+.btn-menu-alumno:hover { background: #f3f4f6; }
+
+.dropdown-menu-alumno {
+  position: fixed;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  min-width: 190px;
+  z-index: 1000;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.menu-item-alumno {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.55rem 1rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: #374151;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.menu-item-alumno:hover { background: #f3f4f6; }
+.menu-item-alumno .material-icons { font-size: 18px; color: var(--text-muted); }
+.menu-item-alumno.danger  { color: var(--color-danger); }
+.menu-item-alumno.danger  .material-icons { color: var(--color-danger); }
+.menu-item-alumno.success { color: var(--color-success-dark); }
+.menu-item-alumno.success .material-icons { color: var(--color-success-dark); }
+
+.menu-item-alumno-separador {
+  border-top: 1px solid #e5e7eb;
+  margin: 4px 0;
+}
+
+/* =====================================================
+   Paso "Datos académicos" en edición: carreras que cursa (solo lectura)
+   ===================================================== */
+.academico-edicion { margin-top: 1.25rem; }
+.academico-edicion[hidden] { display: none; }
+.academico-edicion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+.academico-edicion-titulo {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.academico-edicion-header .btn-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.academico-edicion-header .btn-secundario .material-icons { font-size: 1.1rem; }
+.academico-edicion table { border: 1px solid var(--border-color); box-shadow: none; }
+.academico-edicion .text-helper { display: block; margin-top: 0.5rem; }
+
+.chip-estado-cursada.estado-activo   { background: var(--color-success-light); color: var(--color-success-dark); }
+.chip-estado-cursada.estado-inactivo { background: var(--color-danger-light);  color: var(--color-danger-dark); }
+.chip-estado-cursada.estado-neutro   { background: #f3f4f6;                    color: var(--text-color); }
+.chip-estado-cursada .dot { background: currentColor; }

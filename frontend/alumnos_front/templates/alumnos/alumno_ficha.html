@@ -6,7 +6,10 @@
 {% endblock %}
 {% block content %}
 
-<h2>Ficha del Alumno</h2>
+<div class="form-header">
+    <h1>Ficha del Alumno</h1>
+    <button type="button" class="btn-secundario" onclick="window.location.href='/alumnos/alumnos/'">← Volver</button>
+</div>
 <div class="contenedor">
     <div class="columna">
         <div class="card-body">
@@ -22,19 +25,32 @@
         </div>
         <div class="card-body">
             <h3>Carreras</h3>
-            <table>
+            <table id="tablaCarrerasFicha">
+                <thead>
                 <tr>
                     <th>Carrera</th>
                     <th>Estado</th>
                     <th>Año de ingreso</th>
+                    <th class="acciones-col"></th>
                 </tr>
+                </thead>
+                <tbody>
                 {% for c in carreras %}
                 <tr>
                     <td>{{ c.carrera.descripcion }}</td>
                     <td>{{ c.id_estado.descripcion }}</td>
                     <td>{{ c.anio_ingreso|default:"—" }}</td>
+                    <td class="acciones-col">
+                        {% if c.id_estado_id == 1 or c.id_estado_id == 5 %}
+                        <button type="button" class="btn-quitar-carrera" title="Quitar carrera"
+                                data-id="{{ c.carrera_id }}" data-nombre="{{ c.carrera.descripcion }}">
+                            <span class="material-icons">remove_circle_outline</span>
+                        </button>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
+                </tbody>
             </table>
         </div>
     </div>
@@ -70,6 +86,16 @@
     </div>
 </div>
 
+<script src="{% static 'shared/js/quitar-carrera.js' %}?v=1"></script>
+<script>
+// Quitar carrera desde la ficha (ver shared/js/quitar-carrera.js)
+document.querySelectorAll("#tablaCarrerasFicha .btn-quitar-carrera").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const r = await quitarCarrera({{ alumno.id_alumno }}, btn.dataset.id, btn.dataset.nombre);
+    if (r) setTimeout(() => window.location.reload(), 900);
+  });
+});
+</script>
 <script>
 (function () {
   const alumnoId = "{{ alumno.id_alumno }}";

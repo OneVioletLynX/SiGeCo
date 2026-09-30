@@ -3,6 +3,7 @@ from backend.alumnos.models import Alumno
 from backend.carreras.models import CarreraCursada
 from backend.geografia.models import Localidad
 from datetime import date
+from frontend.middleware import requiere_seccion
 # Create your views here.
 
 def alumnos(request):
@@ -11,6 +12,7 @@ def alumnos(request):
 def alumno_nuevo(request):
     return render(request, "alumnos/alumno_form.html")
 
+@requiere_seccion('alumnos')
 def ficha_alumno(request, alumno_id):
 
     alumno = get_object_or_404(Alumno, id_alumno=alumno_id)

@@ -4,7 +4,7 @@
 {% block title %}Carreras{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/carreras.css' %}">
+<link rel="stylesheet" href="{% static 'shared/css/carreras.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -91,6 +91,13 @@
             <input type="number" id="cuota" placeholder="0" min="0">
             <span class="error-msg" id="error-cuota"></span>
           </div>
+
+          <div class="field">
+            <label for="recargo">Recargo por cuota atrasada</label>
+            <input type="number" id="recargo" placeholder="0" min="0">
+            <span class="text-helper">Se suma por cada cuota vencida cuando quien cobra activa "Recargo".</span>
+            <span class="error-msg" id="error-recargo"></span>
+          </div>
         </div>
 
         <p class="fieldset-title"><span class="material-icons">palette</span> Identidad visual</p>
@@ -129,14 +136,15 @@
       <button class="modal-close-btn" id="btnCerrarBaja">&#x2715;</button>
     </div>
     <div class="modal-body">
-      <p style="margin:0 0 1.1rem; color:var(--text-color); font-size:0.95rem;">
-        La carrera quedará <strong>inactiva</strong> y no podrán inscribirse nuevos alumnos.
+      <p class="baja-carrera-texto">
+        <strong id="bajaCarreraNombre"></strong> quedará <strong>inactiva</strong> y no podrán inscribirse nuevos alumnos.
         Los alumnos que ya están cursando seguirán generando cuotas normalmente.
       </p>
+      <p class="baja-carrera-aviso" id="bajaCarreraAviso"></p>
       <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.9rem; color:var(--text-color); margin-bottom:1.25rem;">
         <input type="checkbox" id="checkInactivarAlumnos" style="margin-top:3px; cursor:pointer;">
         <span>
-          Dar de baja también a los alumnos <strong>activos</strong> de esta carrera
+          Dar de baja también a los <strong id="bajaCarreraActivos">alumnos activos</strong> de esta carrera
           <br><span style="font-size:0.8rem; color:var(--text-muted);">Los alumnos egresados no se verán afectados.</span>
         </span>
       </label>
@@ -164,5 +172,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/carreras.js' %}?v=6"></script>
+<script src="{% static 'shared/js/carreras.js' %}?v=7"></script>
 {% endblock %}

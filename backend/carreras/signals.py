@@ -7,39 +7,26 @@ from .models import CarreraCursada
 def generar_cuota_inscripcion(sender, instance, created, **kwargs):
     """
     Cuando se crea una nueva CarreraCursada, genera automáticamente
-    la cuota de Inscripcion (mes_id=1) como Pendiente.
+    la cuota de Inscripcion (mes_id=13) como Pendiente.
     Usa get_or_create para evitar duplicados si se llama más de una vez.
     """
     if not created:
         return
 
     try:
-        from ctacte.models import Cuota, MesPago, EstadoCuota
-        from valores.models import Concepto, Valor
+        from ctacte.models import Cuota, MesPago
+        from ctacte.constantes import MES_INSCRIPCION, ESTADO_PENDIENTE, CONCEPTO_INSCRIPCION
+        from ctacte.services import valor_vigente
         from datetime import date
 
-        mes_inscripcion  = MesPago.objects.filter(id_mes=1).first()
-        estado_pendiente = EstadoCuota.objects.filter(descripcion="Pendiente").first()
-
-        if not mes_inscripcion or not estado_pendiente:
+        # La inscripción es el mes 13 del catálogo real (antes se usaba el 1,
+        # que es Enero — ver ctacte/constantes.py).
+        mes_inscripcion = MesPago.objects.filter(id_mes=MES_INSCRIPCION).first()
+        if not mes_inscripcion:
             return
 
         anio = instance.anio_ingreso or date.today().year
-
-        # Importe real vigente de "Inscripcion" para esta carrera — antes
-        # quedaba siempre en $0 acá y solo se corregía recién al momento de
-        # pagar (actualizarImporteAuto en cobros.js), mostrando $0 en la
-        # cuota pendiente mientras tanto.
-        importe = 0
-        concepto_insc = Concepto.objects.filter(descripcion__iexact="Inscripcion").first()
-        if concepto_insc:
-            valor = (
-                Valor.objects.filter(id_carrera=instance.carrera, id_concepto=concepto_insc)
-                .order_by("-fecha_inicio")
-                .first()
-            )
-            if valor:
-                importe = valor.importe
+        importe = valor_vigente(instance.carrera_id, CONCEPTO_INSCRIPCION, date.today())
 
         Cuota.objects.get_or_create(
             alumno=instance.alumno,
@@ -47,7 +34,7 @@ def generar_cuota_inscripcion(sender, instance, created, **kwargs):
             mes=mes_inscripcion,
             anio=anio,
             defaults={
-                "estado":  estado_pendiente,
+                "estado_id": ESTADO_PENDIENTE,
                 "importe": importe,
             }
         )

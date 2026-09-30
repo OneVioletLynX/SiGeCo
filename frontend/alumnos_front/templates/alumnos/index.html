@@ -4,7 +4,7 @@
 {% block title %}Alumnos{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}">
+<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -39,29 +39,51 @@
         </a>
     </div>
 
-    <table id="tablaAlumnos">
+    <table id="tablaAlumnos" data-orden="manual">
         <thead>
             <tr>
                 <th style="width:48px;"></th>
-                <th>Apellido y Nombre</th>
-                <th>Carrera</th>
-                <th>Estado</th>
+                <th class="sortable" data-sort="nombre">Apellido y Nombre<span class="material-icons sort-icon">unfold_more</span></th>
+                <th class="sortable" data-sort="carrera">Carrera<span class="material-icons sort-icon">unfold_more</span></th>
+                <th class="sortable" data-sort="estado">Estado<span class="material-icons sort-icon">unfold_more</span></th>
                 <th class="acciones-col">Acciones</th>
             </tr>
         </thead>
         <tbody></tbody>
     </table>
 
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.75rem;">
-        <span id="contadorAlumnos" style="font-size:0.82rem; color:var(--text-muted);"></span>
-        <nav aria-label="Paginación" class="ulpgcds-pager" style="margin-top:0;">
-            <ul id="paginador"></ul>
-        </nav>
-    </div>
+    <div id="paginador"></div>
 
+</div>
+
+<!-- MODAL AGREGAR CARRERA -->
+<div id="agregar-carrera-modal" class="modal">
+  <div class="modal-content">
+    <h3>Agregar carrera</h3>
+    <p class="modal-subtitulo" id="ac-alumno-nombre"></p>
+    <div class="carreras-actuales">
+      <h4>Carreras actuales</h4>
+      <div id="ac-carreras-actuales-lista"></div>
+    </div>
+    <div class="agregar-carrera-section">
+      <div class="agregar-carrera-row">
+        <select id="ac-nueva-carrera-select">
+          <option value="" disabled selected>Seleccionar carrera</option>
+        </select>
+        <select id="ac-nueva-carrera-anio">
+          <option value="" disabled selected>Año de ingreso</option>
+        </select>
+      </div>
+      <div id="ac-msg" class="modal-msg"></div>
+    </div>
+    <div class="modal-buttons">
+      <button class="btn-modal-secundario" id="ac-cerrar-btn">Cancelar</button>
+      <button class="btn-modal-primario" id="ac-agregar-btn">Agregar carrera</button>
+    </div>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/alumnos.js' %}"></script>
+<script src="{% static 'shared/js/alumnos.js' %}?v=9"></script>
 {% endblock %}

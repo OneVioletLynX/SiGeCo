@@ -359,3 +359,54 @@
   padding: 2rem 0;
   font-size: 0.9rem;
 }
+
+/* =====================================================
+   2026-09-29 — menú ⋮ sin estilos en línea, Reactivar en verde,
+   aviso "Sin precios", textos del modal de baja
+   ===================================================== */
+.btn-menu-carrera {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  transition: background 0.15s;
+}
+.btn-menu-carrera:hover { background: #f3f4f6; }
+.menu-item-carrera .material-icons { font-size: 18px; color: var(--text-muted); }
+.menu-item-carrera.danger .material-icons { color: var(--color-danger); }
+.menu-item-carrera.success { color: var(--color-success-dark); }
+.menu-item-carrera.success .material-icons { color: var(--color-success-dark); }
+.menu-item-carrera-separador { border-top: 1px solid var(--border-color); margin: 4px 0; }
+
+.chip-sin-precios {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 8px 1px 5px;
+  border-radius: 999px;
+  background: var(--color-warning-light);
+  color: var(--color-warning-dark);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+  cursor: help;
+}
+.chip-sin-precios .material-icons { font-size: 14px; }
+
+.baja-carrera-texto { margin: 0 0 0.6rem; color: var(--text-color); font-size: 0.95rem; }
+.baja-carrera-aviso {
+  margin: 0 0 1.1rem;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-warning-light);
+  color: var(--color-warning-dark);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.baja-carrera-aviso.sin-activos { background: var(--background-body); color: var(--text-muted); font-weight: 400; }
+#checkInactivarAlumnos:disabled + span { opacity: 0.5; }
