@@ -52,7 +52,7 @@ class Valor(models.Model):
         db_table = "valores_valor"
         verbose_name = "Valor"
         verbose_name_plural = "Valores"
-        ordering = ["-fecha_inicio"]
+        ordering = ["-fecha_inicio", "-id_valor"]  # desempate: si se cambia el precio el mismo día, gana el último cargado
 
     def __str__(self):
         carrera = self.id_carrera.descripcion if self.id_carrera else ""

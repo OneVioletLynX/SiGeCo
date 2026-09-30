@@ -3,7 +3,7 @@
 {% block title %}Nuevo Cobro | SiGeCo{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}">
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -47,8 +47,8 @@
       <button type="button" id="btnImprimir" class="cobro2-toolbar-btn variante-imprimir">
         <span class="material-icons">print</span> Imprimir
       </button>
-      <button type="button" id="btnEliminar" class="cobro2-toolbar-btn variante-eliminar">
-        <span class="material-icons">delete</span> Eliminar
+      <button type="button" id="btnAnular" class="cobro2-toolbar-btn variante-eliminar">
+        <span class="material-icons">block</span> Anular
       </button>
     </div>
 
@@ -90,9 +90,22 @@
 
         <!-- ===== ESTADO INICIAL: últimos cobros (sin alumno elegido) ===== -->
         <div id="vistaInicio">
-          <p class="cobro2-subtitulo">Últimos cobros registrados</p>
-          <div id="ultimosCobros" class="cobro2-ultimos-list">
-            <div class="cobro2-ultimos-loading">Cargando…</div>
+          <div id="panelUltimos">
+            <p class="cobro2-subtitulo">Últimos cobros registrados</p>
+            <div id="ultimosCobros" class="cobro2-ultimos-list">
+              <div class="cobro2-ultimos-loading">Cargando…</div>
+            </div>
+          </div>
+
+          <!-- Deudores: se abre desde el acceso "N alumnos con cuotas pendientes" -->
+          <div id="panelDeudores" class="oculto">
+            <div class="cobro2-deudores-header">
+              <p class="cobro2-subtitulo">Alumnos con cuotas pendientes <span class="cobro2-subtitulo-nota">(de mayor a menor deuda)</span></p>
+              <button type="button" id="btnVolverUltimos" class="cobro2-link-btn">← Últimos cobros</button>
+            </div>
+            <input type="text" id="buscadorDeudores" class="cobro2-deudores-buscar" placeholder="Filtrar por nombre, apellido o DNI…" autocomplete="off">
+            <div id="listaDeudores" class="cobro2-ultimos-list"></div>
+            <div id="paginadorDeudores"></div>
           </div>
         </div>
 
@@ -121,21 +134,31 @@
 
 <!-- ===== MODAL: Registrar pago ===== -->
 <div id="modalPago" class="modal">
-  <div class="modal-content" style="max-width: 420px;">
+  <div class="modal-content" style="max-width: 520px;">
     <div class="modal-header">
       <div class="modal-title">Registrar pago</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalPago()">
+      <button type="button" class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalPago()">
         <span class="material-icons">close</span>
       </button>
     </div>
-    <form id="cobroForm">
+    <form id="cobroForm" novalidate>
       {% csrf_token %}
       <div class="modal-body">
         <div class="form-error" id="formError"></div>
+
+        <!-- Detalle calculado por el backend (/ctacte/cotizar-pago/) -->
+        <div class="cobro2-detalle-wrap">
+          <table class="cobro2-detalle-tabla" data-no-ordenar>
+            <thead><tr><th>Cuota</th><th class="num">Saldo</th><th class="num">Recargo</th></tr></thead>
+            <tbody id="detallePagoBody"><tr><td colspan="3" class="cobro2-detalle-cargando">Calculando…</td></tr></tbody>
+            <tfoot><tr><td>Total</td><td colspan="2" class="num" id="detallePagoTotal">—</td></tr></tfoot>
+          </table>
+        </div>
+
         <div class="form-grid">
-          <div class="field form-col-full">
-            <label for="metodoPago">Método de pago</label>
-            <select id="metodoPago" name="metodo_pago" required>
+          <div class="field">
+            <label for="metodoPago">Método de pago <span class="required">*</span></label>
+            <select id="metodoPago" name="metodo_pago">
               <option value="">Seleccionar...</option>
               {% for metodo in metodos %}
               <option value="{{ metodo.id_metodo_pago }}" data-desc="{{ metodo.descripcion|lower }}">{{ metodo.descripcion }}</option>
@@ -143,46 +166,78 @@
             </select>
           </div>
 
-          <div class="field form-col-full oculto" id="campoTransferencia">
-            <label for="nroComprobante">N.º de comprobante</label>
-            <input type="text" id="nroComprobante" placeholder="Ej: 000123456">
+          <div class="field">
+            <label for="fechaPago">Fecha de pago</label>
+            <input type="date" id="fechaPago">
           </div>
 
-          <div class="field form-col-full oculto" id="campoCheque">
-            <label for="nroCheque">N.º de cheque</label>
-            <input type="text" id="nroCheque" placeholder="Ej: 00045678">
-          </div>
-
-          <div class="field form-col-full">
-            <label for="importeTotal">Importe total</label>
-            <div class="cobro2-importe-input-wrap">
-              <span class="signo">$</span>
-              <input type="number" id="importeTotal" name="importe" value="0" step="0.01" required>
-            </div>
+          <div class="field form-col-full oculto" id="campoNroComprobante">
+            <label for="nroComprobante" id="labelNroComprobante">N.º de comprobante</label>
+            <input type="text" id="nroComprobante" maxlength="50" placeholder="Ej: 000123456">
           </div>
 
           <div class="field form-col-full">
             <div class="cobro2-toggle-row">
-              <span class="label">Recargo</span>
+              <span class="label">Recargo por cuotas atrasadas</span>
               <label class="cobro2-toggle">
                 <input type="checkbox" id="recargo">
                 <span class="slider"></span>
               </label>
             </div>
+            <span class="text-helper" id="recargoHelper"></span>
+          </div>
+
+          <div class="field form-col-full">
+            <label for="importeTotal">Importe a cobrar</label>
+            <div class="cobro2-importe-input-wrap">
+              <span class="signo">$</span>
+              <input type="number" id="importeTotal" name="importe" min="0.01" step="0.01">
+            </div>
+            <span class="text-helper" id="importeHelper">Si cobrás menos del total, las cuotas se cubren de la más vieja a la más nueva y la última queda con saldo.</span>
+          </div>
+
+          <div class="field form-col-full oculto" id="campoObservacion">
+            <label for="observacion">Observación</label>
+            <input type="text" id="observacion" maxlength="255" placeholder="Ej: paga el resto la semana próxima">
           </div>
         </div>
 
         <div class="form-actions">
           <button type="button" class="btn btn-secondary" onclick="cerrarModalPago()">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="btnGuardarPago">Guardar</button>
+          <button type="submit" class="btn btn-primary" id="btnGuardarPago">Registrar pago</button>
         </div>
       </div>
     </form>
   </div>
 </div>
 
+<!-- ===== MODAL: Anular pago ===== -->
+<div id="modalAnular" class="modal">
+  <div class="modal-content" style="max-width: 440px;">
+    <div class="modal-header">
+      <div class="modal-title">Anular pago</div>
+      <button type="button" class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalAnular()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-error" id="anularError"></div>
+      <p class="cobro2-anular-texto" id="anularResumen"></p>
+      <p class="cobro2-anular-texto">El pago no se borra: queda registrado como anulado, con el motivo, y las cuotas que cubría vuelven a quedar adeudadas.</p>
+      <div class="field">
+        <label for="motivoAnulacion">Motivo <span class="required">*</span></label>
+        <input type="text" id="motivoAnulacion" maxlength="255" placeholder="Ej: se cargó al alumno equivocado">
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="cerrarModalAnular()">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmarAnular">Anular pago</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/cobros.js' %}"></script>
+<script src="{% static 'shared/js/cobros.js' %}?v=4"></script>
 {% endblock %}

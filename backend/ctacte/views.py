@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Sum, Q, Count
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -26,7 +26,8 @@ from .serializers import (
     PagoDetalleSerializer,
     PagoDetalleLiteSerializer,
 )
-from .services import MESES_CICLO, MESES_CALENDARIO
+from . import services
+from .constantes import ESTADOS_DEUDA, ESTADO_PAGADA, CONCEPTO_RECARGO, clave_orden, nombre_mes
 
 
 # --- FRONTEND ---
@@ -49,19 +50,50 @@ def ctacte_api_root(request):
     })
 
 
-# -------- MesPago --------
+# -------- Helpers --------
+
+def _usuario_nombre(request):
+    u = getattr(request, "user", None)
+    if not u or not getattr(u, "id", None):
+        return None
+    nombre = f"{getattr(u, 'nombre', '')} {getattr(u, 'apellido', '')}".strip()
+    return nombre or getattr(u, "username", None)
+
+
+def _int(valor, defecto, minimo=None, maximo=None):
+    try:
+        n = int(valor)
+    except (TypeError, ValueError):
+        return defecto
+    if minimo is not None:
+        n = max(n, minimo)
+    if maximo is not None:
+        n = min(n, maximo)
+    return n
+
+
+def _rango_fechas(desde, hasta):
+    """Rango de datetimes aware (evita el bug de __date con MySQL sin tablas
+    de zona horaria — mismo patrón que auditoria/views.py)."""
+    inicio = fin = None
+    try:
+        if desde:
+            d = date.fromisoformat(desde)
+            inicio = timezone.make_aware(datetime(d.year, d.month, d.day))
+        if hasta:
+            h = date.fromisoformat(hasta)
+            fin = timezone.make_aware(datetime(h.year, h.month, h.day)) + timedelta(days=1)
+    except ValueError:
+        pass
+    return inicio, fin
+
+
+# -------- Catálogos (solo lectura: los usa la UI, no se editan desde la API) --------
 
 class MesPagoListCreate(APIView):
     def get(self, request):
         objs = MesPago.objects.all().order_by('id_mes')
         return Response(MesPagoSerializer(objs, many=True).data)
-
-    def post(self, request):
-        ser = MesPagoSerializer(data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data, status=status.HTTP_201_CREATED)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class MesPagoDetail(APIView):
@@ -69,33 +101,11 @@ class MesPagoDetail(APIView):
         obj = get_object_or_404(MesPago, pk=pk)
         return Response(MesPagoSerializer(obj).data)
 
-    def put(self, request, pk):
-        obj = get_object_or_404(MesPago, pk=pk)
-        ser = MesPagoSerializer(obj, data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    def delete(self, request, pk):
-        obj = get_object_or_404(MesPago, pk=pk)
-        obj.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-# -------- MetodoPago --------
 
 class MetodoPagoListCreate(APIView):
     def get(self, request):
         objs = MetodoPago.objects.all().order_by('id_metodo_pago')
         return Response(MetodoPagoSerializer(objs, many=True).data)
-
-    def post(self, request):
-        ser = MetodoPagoSerializer(data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data, status=status.HTTP_201_CREATED)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class MetodoPagoDetail(APIView):
@@ -103,96 +113,146 @@ class MetodoPagoDetail(APIView):
         obj = get_object_or_404(MetodoPago, pk=pk)
         return Response(MetodoPagoSerializer(obj).data)
 
-    def put(self, request, pk):
-        obj = get_object_or_404(MetodoPago, pk=pk)
-        ser = MetodoPagoSerializer(obj, data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def delete(self, request, pk):
-        obj = get_object_or_404(MetodoPago, pk=pk)
-        obj.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+# -------- Pagos --------
+#
+# GET /ctacte/pagos/?alumno=&metodo=&carrera=&search=&fecha_desde=&fecha_hasta=
+#                   &incluir_anulados=1&limit=&offset=&ordering=
+# Respuesta: {total, importe_total, resultados: [...]}
+# (antes devolvía un array plano cortado por `limit`, sin total — el listado
+# nunca podía mostrar más de 200 cobros de los 26.248 que hay)
+
+ORDEN_PAGOS = {
+    'fecha': 'fecha_pago', 'importe': 'importe_total',
+    'alumno': 'id_alumno__apellido', 'metodo': 'id_metodo_pago__descripcion',
+}
 
 
-# -------- Pago --------
+def _con_detalles_anulados(pagos):
+    """Los detalles de un pago anulado no salen por el manager por defecto
+    (que excluye anulados): se adjuntan a mano para mostrarlos."""
+    for p in pagos:
+        if p.anulado:
+            p._detalles_todos = list(PagoDetalle.todos.filter(pago=p).select_related("carrera", "mes"))
+    return pagos
+
 
 class PagoListCreate(APIView):
     def get(self, request):
-            pagos = Pago.objects.all().select_related(
-                "id_alumno", "id_metodo_pago"
-            ).prefetch_related(
-                "detalles__carrera", "detalles__mes"
-            ).order_by('-fecha_pago', '-id_pago')
-    
-            alumno_id  = request.query_params.get('alumno')
-            metodo_id  = request.query_params.get('metodo')
-            carrera_id = request.query_params.get('carrera')
-            limit      = int(request.query_params.get('limit', 20))
-    
-            if alumno_id:
-                pagos = pagos.filter(id_alumno_id=alumno_id)
-            if metodo_id:
-                pagos = pagos.filter(id_metodo_pago_id=metodo_id)
-            if carrera_id:
-                pagos = pagos.filter(detalles__carrera_id=carrera_id).distinct()
-    
-            pagos = pagos[:limit]
-            return Response(PagoReadSerializer(pagos, many=True).data)
+        qp = request.query_params
+        base = Pago.todos if qp.get('incluir_anulados') == '1' else Pago.objects
+        pagos = base.all().select_related("id_alumno", "id_metodo_pago")
 
-    def post(self, request):
-        ser = PagoWriteSerializer(data=request.data)
-        if ser.is_valid():
-            pago = ser.save()
-            return Response(PagoReadSerializer(pago).data, status=status.HTTP_201_CREATED)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
+        if qp.get('alumno'):
+            pagos = pagos.filter(id_alumno_id=qp.get('alumno'))
+        if qp.get('metodo'):
+            pagos = pagos.filter(id_metodo_pago_id=qp.get('metodo'))
+        if qp.get('carrera'):
+            pagos = pagos.filter(detalles__carrera_id=qp.get('carrera')).distinct()
+        buscar = (qp.get('search') or '').strip()
+        if buscar:
+            pagos = pagos.filter(
+                Q(id_alumno__apellido__icontains=buscar) | Q(id_alumno__nombre__icontains=buscar)
+                | Q(id_alumno__dni__icontains=buscar) | Q(nro_comprobante__icontains=buscar)
+            )
+        inicio, fin = _rango_fechas(qp.get('fecha_desde'), qp.get('fecha_hasta'))
+        if inicio:
+            pagos = pagos.filter(fecha_pago__gte=inicio)
+        if fin:
+            pagos = pagos.filter(fecha_pago__lt=fin)
+
+        total = pagos.count()
+        importe_total = pagos.filter(anulado=False).aggregate(t=Sum('importe_total'))['t'] or 0
+
+        ordering = (qp.get('ordering') or '').strip()
+        campo = ORDEN_PAGOS.get(ordering.lstrip('-'))
+        if campo:
+            signo = '-' if ordering.startswith('-') else ''
+            pagos = pagos.order_by(f"{signo}{campo}", f"{signo}id_pago")
+        else:
+            pagos = pagos.order_by('-fecha_pago', '-id_pago')
+
+        if qp.get('formato') == 'csv':
+            return _pagos_csv(pagos)
+
+        limit = _int(qp.get('limit'), 20, 1, 100)
+        offset = _int(qp.get('offset'), 0, 0)
+        pagina = _con_detalles_anulados(list(
+            pagos[offset:offset + limit].prefetch_related("detalles__carrera", "detalles__mes")
+        ))
+        return Response({
+            "total": total,
+            "importe_total": float(importe_total),
+            "resultados": PagoReadSerializer(pagina, many=True).data,
+        })
+
+
+def _pagos_csv(pagos):
+    """CSV de todos los cobros filtrados (no solo la página visible). Con BOM
+    y ';' como separador para que Excel en es-AR lo abra bien (sigeco.md, Sesión 13)."""
+    import csv
+    import io
+    from django.http import HttpResponse
+
+    buf = io.StringIO()
+    buf.write("﻿")
+    w = csv.writer(buf, delimiter=';')
+    w.writerow(["N.º pago", "Fecha", "Alumno", "DNI", "Método", "N.º comprobante",
+                "Cuotas", "Importe", "Estado", "Motivo anulación", "Registrado por"])
+    detalles = {}
+    for d in PagoDetalle.todos.filter(pago__in=pagos).select_related("mes").order_by("anio_pago", "mes_id"):
+        if d.id_concepto_id == CONCEPTO_RECARGO:
+            continue
+        detalles.setdefault(d.pago_id, []).append(f"{nombre_mes(d.mes_id, d.mes.descripcion)} {d.anio_pago}")
+    for p in pagos.iterator(chunk_size=2000):
+        fecha = timezone.localtime(p.fecha_pago).strftime("%d/%m/%Y %H:%M") if p.fecha_pago else ""
+        w.writerow([
+            p.id_pago, fecha, f"{p.id_alumno.apellido}, {p.id_alumno.nombre}", p.id_alumno.dni or "",
+            p.id_metodo_pago.descripcion, p.nro_comprobante or "",
+            ", ".join(detalles.get(p.id_pago, [])),
+            f"{p.importe_total:.2f}".replace(".", ","),
+            "Anulado" if p.anulado else "Vigente", p.motivo_anulacion or "", p.registrado_por or "",
+        ])
+    resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="cobros.csv"'
+    return resp
 
 
 class PagoDetail(APIView):
+    """Solo lectura. Un pago no se edita ni se borra: se anula
+    (POST /ctacte/pagos/<id>/anular/), para conservar el rastro contable."""
     def get(self, request, pk):
-        obj = get_object_or_404(Pago, pk=pk)
+        obj = get_object_or_404(Pago.todos, pk=pk)
+        _con_detalles_anulados([obj])
         return Response(PagoReadSerializer(obj).data)
 
-    def put(self, request, pk):
-        obj = get_object_or_404(Pago, pk=pk)
-        ser = PagoWriteSerializer(obj, data=request.data)
-        if ser.is_valid():
-            pago = ser.save()
-            return Response(PagoReadSerializer(pago).data)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def delete(self, request, pk):
-        obj = get_object_or_404(Pago, pk=pk)
+class AnularPago(APIView):
+    """POST /ctacte/pagos/<id>/anular/  {motivo}"""
 
-        # Antes de eliminar el pago, revertir las cuotas asociadas a "Pendiente"
-        detalles = PagoDetalle.objects.filter(pago=obj)
-        for det in detalles:
-            Cuota.objects.filter(
-                alumno=obj.id_alumno,
-                carrera=det.carrera,
-                mes=det.mes,
-                anio=det.anio_pago,
-            ).update(estado_id=2)  # 2 = "Pendiente"
-
-        obj.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    def post(self, request, pk):
+        pago = get_object_or_404(Pago.todos, pk=pk)
+        try:
+            services.anular_pago(pago, request.data.get("motivo"), _usuario_nombre(request))
+        except services.ErrorCobro as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        alumno = pago.id_alumno
+        registrar(
+            request, 'BAJA', 'cobro',
+            f"Anulación de cobro #{pago.id_pago} (${pago.importe_total:,.0f}) — "
+            f"{alumno.apellido}, {alumno.nombre}. Motivo: {pago.motivo_anulacion}",
+            pago.id_pago,
+        )
+        _con_detalles_anulados([pago])
+        return Response(PagoReadSerializer(pago).data)
 
 
-# -------- PagoDetalle --------
+# -------- PagoDetalle (solo lectura) --------
 
 class PagoDetalleListCreate(APIView):
     def get(self, request):
-        objs = PagoDetalle.objects.all().order_by('id_detalle')
+        objs = PagoDetalle.objects.all().order_by('-id_detalle')[:500]
         return Response(PagoDetalleLiteSerializer(objs, many=True).data)
-
-    def post(self, request):
-        ser = PagoDetalleSerializer(data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data, status=status.HTTP_201_CREATED)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class PagoDetalleDetail(APIView):
@@ -200,308 +260,241 @@ class PagoDetalleDetail(APIView):
         obj = get_object_or_404(PagoDetalle, pk=pk)
         return Response(PagoDetalleLiteSerializer(obj).data)
 
-    def put(self, request, pk):
-        obj = get_object_or_404(PagoDetalle, pk=pk)
-        ser = PagoDetalleSerializer(obj, data=request.data)
-        if ser.is_valid():
-            ser.save()
-            return Response(ser.data)
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def delete(self, request, pk):
-        obj = get_object_or_404(PagoDetalle, pk=pk)
-        obj.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-# -------- RegistrarPago --------
+# -------- Cotizar / Registrar pago --------
 #
-# Body esperado:
+# Body (ambos endpoints):
 # {
-#     "id_alumno": 1,
-#     "id_metodo_pago": 2,
-#     "meses": [
-#         {"carrera": 1, "mes": 1,  "anio": 2026, "concepto": 1, "importe": 50000},  <- Inscripcion
-#         {"carrera": 1, "mes": 3,  "anio": 2026, "concepto": 1, "importe": 40000},  <- Marzo
-#         {"carrera": 1, "mes": 4,  "anio": 2026, "concepto": 1, "importe": 40000},  <- Abril
-#     ]
+#   "id_alumno": 1, "id_carrera": 5,
+#   "cuotas": [{"mes": 13, "anio": 2026}, {"mes": 3, "anio": 2026}],
+#   "recargo": false,
+#   // solo registrar:
+#   "id_metodo_pago": 1, "importe": 150000 (opcional; menor = pago parcial),
+#   "fecha_pago": "2026-09-28" (opcional), "nro_comprobante": "...", "observacion": "..."
 # }
+# Los importes los calcula el backend (antes los mandaba el navegador).
+
+class CotizarPago(APIView):
+    def post(self, request):
+        d = request.data
+        try:
+            cot = services.cotizar(d.get("id_alumno"), d.get("id_carrera"),
+                                   d.get("cuotas") or [], bool(d.get("recargo")))
+        except services.ErrorCobro as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(services.cotizacion_a_json(cot))
+
 
 class RegistrarPago(APIView):
 
-    @transaction.atomic
     def post(self, request):
-        data       = request.data
-        alumno_id  = data.get("id_alumno")
-        metodo_id  = data.get("id_metodo_pago")
-        meses_data = data.get("meses", [])
-
-        if not alumno_id or not metodo_id or not meses_data:
-            return Response(
-                {"error": "Faltan datos obligatorios: id_alumno, id_metodo_pago y meses."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        d = request.data
+        alumno = Alumno.objects.filter(pk=d.get("id_alumno")).first()
+        if not alumno:
+            return Response({"error": "Alumno inexistente."}, status=status.HTTP_400_BAD_REQUEST)
+        metodo = MetodoPago.objects.filter(pk=d.get("id_metodo_pago")).first()
+        if not metodo:
+            return Response({"error": "Seleccioná un método de pago."}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            alumno = Alumno.objects.get(pk=alumno_id)
-        except Alumno.DoesNotExist:
-            return Response({"error": f"No existe el alumno con id {alumno_id}."}, status=404)
-
-        try:
-            metodo = MetodoPago.objects.get(pk=metodo_id)
-        except MetodoPago.DoesNotExist:
-            return Response({"error": f"No existe el método de pago con id {metodo_id}."}, status=404)
-
-        hoy = date.today()
-
-        # Validaciones previas por cada ítem (antes de tocar la BD)
-        for item in meses_data:
-            mes_num    = item.get("mes")
-            anio       = item.get("anio")
-            carrera_id = item.get("carrera")
-
-            # REGLA: solo meses del ciclo académico (Inscripcion + Marzo-Diciembre)
-            if mes_num not in MESES_CICLO:
-                return Response(
-                    {"error": f"El mes {mes_num} no es válido. Valores permitidos: {sorted(MESES_CICLO)}."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            # REGLA: no se pueden pagar meses futuros.
-            # Inscripcion (id=1) no es un mes calendario, no aplica esta validación.
-            if mes_num in MESES_CALENDARIO:
-                if anio > hoy.year or (anio == hoy.year and mes_num > hoy.month):
-                    return Response(
-                        {"error": f"No se pueden pagar meses futuros (mes={mes_num}, año={anio})."},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-
-            # REGLA: un alumno no puede pagar el mismo mes/carrera/año dos veces
-            ya_pago = PagoDetalle.objects.filter(
-                pago__id_alumno=alumno,
-                carrera_id=carrera_id,
-                mes_id=mes_num,
-                anio_pago=anio,
-            ).exists()
-
-            if ya_pago:
-                return Response(
-                    {"error": f"El alumno ya pagó carrera={carrera_id}, mes={mes_num}, año={anio}."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-        # Calcular importe total
-        try:
-            importe_total = sum(float(item["importe"]) for item in meses_data)
-        except (KeyError, TypeError, ValueError):
-            return Response(
-                {"error": "Cada ítem de 'meses' debe tener 'importe' numérico."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Crear cabecera del pago
-        pago = Pago.objects.create(
-            id_alumno=alumno,
-            id_metodo_pago=metodo,
-            fecha_pago=timezone.now(),
-            importe_total=importe_total,
-        )
-
-        # Crear detalles y marcar cuotas como pagadas
-        for item in meses_data:
-            try:
-                mes_obj = MesPago.objects.get(pk=item["mes"])
-            except MesPago.DoesNotExist:
-                return Response(
-                    {"error": f"No existe el mes con id {item['mes']}."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            PagoDetalle.objects.create(
-                pago=pago,
-                carrera_id=item["carrera"],
-                mes=mes_obj,
-                anio_pago=item["anio"],
-                id_concepto_id=item.get("concepto"),
-                importe=item["importe"],
-            )
-
-            # Marcar la cuota correspondiente como pagada.
-            # REGLA: el pago parcial igual deja el mes como pagado.
-            Cuota.objects.filter(
+            pago, info = services.registrar_pago(
                 alumno=alumno,
-                carrera_id=item["carrera"],
-                mes=mes_obj,
-                anio=item["anio"],
-            ).update(estado_id=1)  # 1 = "Pagada"
+                carrera_id=d.get("id_carrera"),
+                metodo=metodo,
+                seleccion=d.get("cuotas") or [],
+                con_recargo=bool(d.get("recargo")),
+                importe=d.get("importe"),
+                fecha_pago=d.get("fecha_pago"),
+                nro_comprobante=d.get("nro_comprobante"),
+                observacion=d.get("observacion"),
+                usuario_nombre=_usuario_nombre(request),
+            )
+        except services.ErrorCobro as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         registrar(
             request, 'COBRO', 'cobro',
-            f"Cobro ${importe_total:,.0f} — {alumno.apellido}, {alumno.nombre}",
+            f"Cobro ${pago.importe_total:,.0f}{' (parcial)' if info['parcial'] else ''} — "
+            f"{alumno.apellido}, {alumno.nombre}",
             pago.id_pago,
         )
-        return Response(
-            PagoReadSerializer(pago).data,
-            status=status.HTTP_201_CREATED
-        )
+        data = PagoReadSerializer(pago).data
+        data.update(info)
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
-# -------- MesesPendientes --------
+# -------- Cuenta corriente de un alumno --------
 #
 # GET /ctacte/pendientes/?alumno=<id>
+# Todas las cuotas del alumno (todas sus carreras) agrupadas por año, con
+# saldo y pagos aplicados. `carreras` trae año de ingreso y estado de cada cursada.
 
 class MesesPendientes(APIView):
-    """
-    GET /ctacte/pendientes/?alumno=ID
-    Devuelve todas las cuotas del alumno agrupadas por año,
-    con el campo carrera, estado correcto, id_pago y ultimo_pagado.
-    """
 
     def get(self, request):
-
         alumno_id = request.query_params.get("alumno")
         if not alumno_id:
             return Response({"error": "Falta el parámetro alumno"}, status=400)
-
         alumno = get_object_or_404(Alumno, pk=alumno_id)
 
-        cuotas = (
-            Cuota.objects
-            .filter(alumno=alumno)
-            .select_related("mes", "carrera", "estado")
-            .order_by("anio", "mes_id")
+        cuotas = list(Cuota.objects.filter(alumno=alumno).select_related("mes", "estado"))
+        cuotas.sort(key=lambda c: (c.carrera_id, clave_orden(c.anio, c.mes_id)))
+
+        # Pagos vigentes aplicados a cada cuota (puede haber varios: parcial + saldo)
+        pagos_por_cuota = {}
+        recargo_por_cuota = {}
+        detalles = (
+            PagoDetalle.objects.filter(pago__id_alumno=alumno)
+            .select_related("pago", "pago__id_metodo_pago")
+            .order_by("pago__fecha_pago", "pago_id")
         )
-
-        # Mapear cuota → info completa del pago
-        pago_por_cuota = {}
-        pagos_alumno = Pago.objects.filter(id_alumno=alumno).values_list("id_pago", flat=True)
-        detalles = PagoDetalle.objects.filter(
-            pago__in=pagos_alumno
-        ).select_related("pago", "pago__id_metodo_pago")
-        for detalle in detalles:
-            clave = (detalle.carrera_id, detalle.mes_id, detalle.anio_pago)
-            pago = detalle.pago
-            fecha = pago.fecha_pago.strftime("%d/%m/%Y") if pago.fecha_pago else None
-            metodo = pago.id_metodo_pago.descripcion if pago.id_metodo_pago else None
-            pago_por_cuota[clave] = {
-                "id_pago":    pago.id_pago,
+        for det in detalles:
+            clave = (det.carrera_id, det.mes_id, det.anio_pago)
+            if det.id_concepto_id == CONCEPTO_RECARGO:
+                recargo_por_cuota[clave] = recargo_por_cuota.get(clave, 0) + float(det.importe)
+                continue
+            p = det.pago
+            fecha = timezone.localtime(p.fecha_pago).strftime("%d/%m/%Y") if p.fecha_pago else None
+            pagos_por_cuota.setdefault(clave, []).append({
+                "id_pago": p.id_pago,
                 "fecha_pago": fecha,
-                "metodo":     metodo,
-                "importe":    float(detalle.importe),
-            }
-
-        meses_por_anio = {}
-        ultimo_pagado  = None
-
-        for cuota in cuotas:
-            anio   = str(cuota.anio)
-            estado = cuota.estado.descripcion.lower()  # "pagada" o "pendiente"
-            info   = pago_por_cuota.get((cuota.carrera_id, cuota.mes_id, cuota.anio), {})
-
-            if anio not in meses_por_anio:
-                meses_por_anio[anio] = []
-
-            meses_por_anio[anio].append({
-                "id_mes":      cuota.mes_id,
-                "descripcion": cuota.mes.descripcion,
-                "carrera":     cuota.carrera.id_carrera,
-                "estado":      estado,
-                "pagado":      estado == "pagada",
-                "id_pago":     info.get("id_pago"),
-                "fecha_pago":  info.get("fecha_pago"),
-                "metodo":      info.get("metodo"),
-                "importe":     info.get("importe") if estado == "pagada" else float(cuota.importe),
+                "metodo": p.id_metodo_pago.descripcion if p.id_metodo_pago else None,
+                "importe": float(det.importe),
             })
 
-            # Rastrear el último mes pagado para calcular bloqueos
-            if estado == "pagada":
-                ultimo_pagado = {
-                    "mes":  cuota.mes_id,
-                    "anio": cuota.anio,
-                }
+        meses_por_anio = {}
+        for c in cuotas:
+            clave = (c.carrera_id, c.mes_id, c.anio)
+            pagos = pagos_por_cuota.get(clave, [])
+            if c.estado_id == ESTADO_PAGADA:
+                saldo, total = 0, c.importe
+            else:
+                saldo, total = services.importe_adeudado(c)
+            ultimo = pagos[-1] if pagos else {}
+            meses_por_anio.setdefault(str(c.anio), []).append({
+                "id_mes": c.mes_id,
+                "descripcion": nombre_mes(c.mes_id, c.mes.descripcion),
+                "orden": clave_orden(c.anio, c.mes_id)[1],
+                "carrera": c.carrera_id,
+                "estado": c.estado.descripcion.lower(),
+                "pagado": c.estado_id == ESTADO_PAGADA,
+                "importe": float(total),
+                "importe_pagado": float(c.importe_pagado),
+                "saldo": float(saldo),
+                "recargo_pagado": recargo_por_cuota.get(clave, 0),
+                "pagos": pagos,
+                # Último pago aplicado (para agrupar filas e imprimir/anular)
+                "id_pago": ultimo.get("id_pago"),
+                "fecha_pago": ultimo.get("fecha_pago"),
+                "metodo": ultimo.get("metodo"),
+            })
 
-        # Año de ingreso: el año de la cuota de inscripcion (mes_id=1)
-        cuota_inscripcion = cuotas.filter(mes_id=1).first()
-        anio_ingreso = cuota_inscripcion.anio if cuota_inscripcion else (cuotas.first().anio if cuotas else None)
+        carreras = [{
+            "id_carrera": cc.carrera_id,
+            "descripcion": cc.carrera.descripcion,
+            "color": cc.carrera.color,
+            "anio_ingreso": cc.anio_ingreso,
+            "estado": cc.id_estado.descripcion,
+        } for cc in alumno.carreras_cursadas.select_related("carrera", "id_estado")]
 
         return Response({
-            "alumno":        alumno.id_alumno,
-            "anio_ingreso":  anio_ingreso,
-            "ultimo_pagado": ultimo_pagado,
-            "meses":         meses_por_anio,
+            "alumno": alumno.id_alumno,
+            "carreras": carreras,
+            "meses": meses_por_anio,
         })
+
+
+# -------- Deudores (filtro de "Nuevo Cobro") --------
+#
+# GET /ctacte/deudores/?search=&limit=&offset=
+# Alumnos con al menos una cuota adeudada, de mayor a menor deuda.
+
+class Deudores(APIView):
+    def get(self, request):
+        qp = request.query_params
+        cuotas = Cuota.objects.filter(estado_id__in=ESTADOS_DEUDA)
+        buscar = (qp.get('search') or '').strip()
+        if buscar:
+            cuotas = cuotas.filter(
+                Q(alumno__apellido__icontains=buscar) | Q(alumno__nombre__icontains=buscar)
+                | Q(alumno__dni__icontains=buscar)
+            )
+        filas = (
+            cuotas.values('alumno_id', 'alumno__apellido', 'alumno__nombre', 'alumno__dni')
+            .annotate(cuotas=Count('id_cuota'), deuda=Sum('importe') - Sum('importe_pagado'))
+            .order_by('-deuda', 'alumno__apellido')
+        )
+        total = filas.count()
+        limit = _int(qp.get('limit'), 20, 1, 100)
+        offset = _int(qp.get('offset'), 0, 0)
+        return Response({
+            "total": total,
+            "resultados": [{
+                "id_alumno": f['alumno_id'],
+                "apellido": f['alumno__apellido'],
+                "nombre": f['alumno__nombre'],
+                "dni": f['alumno__dni'],
+                "cuotas": f['cuotas'],
+                "deuda": float(f['deuda'] or 0),
+            } for f in filas[offset:offset + limit]],
+        })
+
 
 class GenerarCuotasMes(APIView):
     """
     POST /ctacte/generar-cuotas/
-    Genera las cuotas del mes actual para todos los alumnos activos.
-    Solo accesible para ADMIN y SECRETARIA.
+    Genera a mano las cuotas del mes actual (además de la generación
+    automática diaria de ctacte.apps) y marca las vencidas.
     """
 
     def post(self, request):
-        from .services import generar_cuotas_mes
-        from datetime import date
-
-        hoy    = date.today()
-        resultado = generar_cuotas_mes(anio=hoy.year, mes=hoy.month)
+        hoy = date.today()
+        resultado = services.generar_cuotas_mes(anio=hoy.year, mes=hoy.month)
+        vencidas = services.marcar_vencidas(hoy)
 
         if "motivo" in resultado:
-            return Response({"warning": resultado["motivo"]}, status=200)
+            return Response({"warning": resultado["motivo"], "vencidas": vencidas}, status=200)
 
         return Response({
             "generadas": resultado["generadas"],
-            "mes":       hoy.month,
-            "anio":      hoy.year,
+            "vencidas": vencidas,
+            "mes": hoy.month,
+            "anio": hoy.year,
         }, status=200)
 
 
 class ResumenMesActual(APIView):
     """
     GET /ctacte/resumen-mes/
-    Devuelve un resumen del estado de las cuotas del mes actual.
+    Resumen del estado de las cuotas del mes actual (id_mes = mes calendario).
     """
 
     def get(self, request):
-        from .models import Cuota, MesPago, EstadoCuota
-        from datetime import date
+        hoy = date.today()
+        mes_obj = MesPago.objects.filter(id_mes=hoy.month).first()
 
-        hoy    = date.today()
-        mes_id = hoy.month
-        anio   = hoy.year
-
-        mes_obj = MesPago.objects.filter(id_mes=mes_id).first()
-
-        cuotas_total    = Cuota.objects.filter(mes=mes_obj, anio=anio).count()         if mes_obj else 0
-        cuotas_pagadas  = Cuota.objects.filter(mes=mes_obj, anio=anio, estado__descripcion__iexact="pagada").count()  if mes_obj else 0
-        cuotas_pendientes = cuotas_total - cuotas_pagadas
-
-        ya_generadas = cuotas_total > 0
+        cuotas = Cuota.objects.filter(mes=mes_obj, anio=hoy.year) if mes_obj else Cuota.objects.none()
+        cuotas_total = cuotas.count()
+        cuotas_pagadas = cuotas.filter(estado_id=ESTADO_PAGADA).count()
 
         return Response({
-            "mes":              mes_obj.descripcion if mes_obj else "—",
-            "mes_id":           mes_id,
-            "anio":             anio,
-            "ya_generadas":     ya_generadas,
-            "cuotas_total":     cuotas_total,
-            "cuotas_pagadas":   cuotas_pagadas,
-            "cuotas_pendientes": cuotas_pendientes,
+            "mes":               mes_obj.descripcion if mes_obj else "—",
+            "mes_id":            hoy.month,
+            "anio":              hoy.year,
+            "ya_generadas":      cuotas_total > 0,
+            "cuotas_total":      cuotas_total,
+            "cuotas_pagadas":    cuotas_pagadas,
+            "cuotas_pendientes": cuotas_total - cuotas_pagadas,
         })
 
 
 class ResumenCobrosHoy(APIView):
     """
     GET /ctacte/resumen-hoy/
-    Estado inicial de "Nuevo Cobro" (ver sigeco.md, análisis módulo Cobros):
-    cuántos cobros se registraron hoy, cuánto se recaudó, y cuántos alumnos
-    tienen al menos una cuota en deuda (mismo criterio que
-    mensajes/destinatarios.py::resolver_alumnos → solo_deudores).
+    Cobros registrados hoy (sin anulados), recaudado y alumnos con deuda.
     """
 
     def get(self, request):
-        # Rango de datetimes aware en vez de `fecha_pago__date=hoy` — mismo
-        # patrón que auditoria/views.py::_rango_de_fechas, evita el bug de
-        # `__date` con USE_TZ=True cuando las tablas de zona horaria de MySQL
-        # no están cargadas en este entorno.
         hoy = timezone.localdate()
         inicio = timezone.make_aware(datetime(hoy.year, hoy.month, hoy.day))
         fin = inicio + timedelta(days=1)
@@ -510,7 +503,7 @@ class ResumenCobrosHoy(APIView):
         cantidad = pagos_hoy.count()
         total = pagos_hoy.aggregate(total=Sum('importe_total'))['total'] or 0
 
-        deudores = Cuota.objects.filter(estado_id__in=[2, 3]).values('alumno_id').distinct().count()
+        deudores = Cuota.objects.filter(estado_id__in=ESTADOS_DEUDA).values('alumno_id').distinct().count()
 
         return Response({
             "cobros_hoy":     cantidad,

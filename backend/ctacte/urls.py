@@ -6,7 +6,7 @@ from .views import (
     MetodoPagoListCreate, MetodoPagoDetail,
     PagoListCreate, PagoDetail,
     PagoDetalleListCreate, PagoDetalleDetail,
-    RegistrarPago,
+    RegistrarPago, CotizarPago, AnularPago, Deudores,
     MesesPendientes,
     GenerarCuotasMes, ResumenMesActual, ResumenCobrosHoy
 
@@ -28,6 +28,7 @@ urlpatterns = [
     # Pagos (Cabecera)
     path('pagos/', PagoListCreate.as_view(), name='pago-list'),
     path('pagos/<int:pk>/', PagoDetail.as_view(), name='pago-detail'),
+    path('pagos/<int:pk>/anular/', AnularPago.as_view(), name='pago-anular'),
 
     # Detalles de Pago
     path('pagos-detalle/', PagoDetalleListCreate.as_view(), name='pagodetalle-list'),
@@ -35,6 +36,8 @@ urlpatterns = [
 
     # Registrar un cobro completo (cabecera + meses en una sola operación)
     path('registrar-pago/', RegistrarPago.as_view(), name='registrar-pago'),
+    path('cotizar-pago/',   CotizarPago.as_view(),   name='cotizar-pago'),
+    path('deudores/',       Deudores.as_view(),      name='deudores'),
 
     # Cuotas pendientes / historial de un alumno
     path('pendientes/', MesesPendientes.as_view(), name='ctacte-pendientes'),

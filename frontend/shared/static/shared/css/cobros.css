@@ -737,3 +737,151 @@
     font-size: 0.9rem;
 }
 .cobro2-importe-input-wrap input { padding-left: 26px; font-weight: 700; }
+
+/* =====================================================
+   Tanda Cobros 2026-09-29: parciales, anulación, recargo, deudores
+   ===================================================== */
+.cobro2-chip.estado-pendiente { background: var(--color-warning-light); color: var(--color-warning-dark); }
+.cobro2-chip.estado-parcial   { background: var(--color-info-light);    color: var(--color-info-dark); }
+
+.cobro2-row-importe .cobro2-row-saldo-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cobro2-row-pago-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cobro2-year-tab.con-deuda { position: relative; }
+.cobro2-year-tab.con-deuda::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+
+/* Etiqueta de estado del alumno (dado de baja, egresado…) */
+.cobro2-estado-alumno,
+.cobro2-carrera-chip-estado {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-danger-light);
+  color: var(--color-danger-dark);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+/* Deudores */
+.cobro2-deudores-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cobro2-subtitulo-nota { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.cobro2-deudores-buscar {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  margin: 4px 0 10px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+.cobro2-deudores-buscar:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(5,61,78,.1); }
+.cobro2-ultimo-importe.deuda { color: var(--color-danger); }
+
+/* Modal de pago: detalle calculado */
+.cobro2-detalle-wrap {
+  margin-bottom: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.cobro2-detalle-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  box-shadow: none;
+  border-radius: 0;
+  margin: 0;
+  font-size: 0.82rem;
+}
+.cobro2-detalle-tabla th,
+.cobro2-detalle-tabla td { padding: 7px 12px; }
+.cobro2-detalle-tabla .num { text-align: right; white-space: nowrap; }
+.cobro2-detalle-tabla tfoot td {
+  font-weight: 800;
+  color: var(--text-title-color);
+  border-top: 1px solid var(--border-color);
+  background: var(--background-body);
+}
+.cobro2-detalle-cargando { text-align: center; color: var(--text-muted); }
+.cobro2-detalle-nota { font-size: 0.7rem; color: var(--text-muted); }
+.cobro2-detalle-nota.atrasada { color: var(--color-warning-dark); font-weight: 700; }
+
+.modal .text-helper { display: block; margin-top: 4px; font-size: 0.74rem; color: var(--text-muted); }
+.modal .text-helper.aviso { color: var(--color-info-dark); font-weight: 600; }
+.cobro2-toggle input:disabled + .slider { opacity: 0.4; cursor: not-allowed; }
+
+/* Modal de anulación */
+.cobro2-anular-texto { font-size: 0.85rem; color: var(--text-color); margin: 0 0 12px; }
+.btn-danger { background: var(--color-danger); color: #fff; }
+.btn-danger:hover { background: var(--color-danger-dark); }
+
+/* =====================================================
+   Listado de cobros (cobros_listado.html)
+   ===================================================== */
+.listado-cobros-filtros { flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+.listado-cobros-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-color);
+  padding-bottom: 8px;
+  cursor: pointer;
+}
+.listado-cobros-check input[type="checkbox"] {
+  appearance: auto;
+  -webkit-appearance: checkbox;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.listado-cobros-resumen { font-size: 0.85rem; color: var(--text-muted); min-height: 1.2em; }
+.listado-cobros-resumen strong { color: var(--text-title-color); }
+.listado-cobros-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; font-weight: 800; flex-shrink: 0;
+}
+.listado-cobros-sub { font-size: 0.8rem; color: var(--text-muted); }
+.listado-cobros-importe { font-weight: 800; font-size: 1rem; color: var(--color-success-dark); }
+tr.cobro-anulado td { opacity: 0.55; }
+tr.cobro-anulado .listado-cobros-importe { text-decoration: line-through; color: var(--text-muted); }
+tr.cobro-anulado .cobro2-chip.metodo-pendiente { opacity: 1; }

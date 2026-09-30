@@ -3,7 +3,8 @@
 {% block title %}Cobros{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}">
+<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -11,151 +12,153 @@
 
     <div class="form-header">
         <h1>Cobros</h1>
-    </div>
-
-    <div class="filter-container" style="justify-content: space-between; flex-wrap:wrap; gap:0.75rem;">
-        <div class="filter-container" style="margin-bottom:0; flex-wrap:wrap; gap:0.75rem;">
-            <div>
-                <label for="buscadorCobro">Alumno</label>
-                <input type="text" id="buscadorCobro" class="form-control" placeholder="Nombre o apellido">
-            </div>
-            <div>
-                <label>Método de pago</label>
-                <select id="filtroMetodo" class="form-select filtro">
-                    <option value="">Todos</option>
-                </select>
-            </div>
-            <div>
-                <label>Carrera</label>
-                <select id="filtroCarrera" class="form-select filtro">
-                    <option value="">Todas</option>
-                </select>
-            </div>
+        <div class="export-buttons" style="display:flex; gap:0.5rem;">
+            <button type="button" id="btnExportarCsv" class="btn-secundario">
+                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">download</span>
+                Exportar CSV
+            </button>
+            <a href="{% url 'cobros_front:cobros' %}" class="button-predeterminado">
+                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
+                Nuevo Cobro
+            </a>
         </div>
-        <a href="{% url 'cobros_front:cobros' %}" class="button-predeterminado" style="align-self:flex-end;">
-            <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
-            Nuevo Cobro
-        </a>
     </div>
 
-    <table id="tablaCobros">
+    <div class="filter-container listado-cobros-filtros">
+        <div>
+            <label for="buscadorCobro">Buscar</label>
+            <input type="text" id="buscadorCobro" class="form-control" placeholder="Alumno, DNI o N.º de comprobante">
+        </div>
+        <div>
+            <label for="filtroMetodo">Método de pago</label>
+            <select id="filtroMetodo" class="form-select filtro">
+                <option value="">Todos</option>
+            </select>
+        </div>
+        <div>
+            <label for="filtroCarrera">Carrera</label>
+            <select id="filtroCarrera" class="form-select filtro">
+                <option value="">Todas</option>
+            </select>
+        </div>
+        <div>
+            <label for="filtroDesde">Desde</label>
+            <input type="date" id="filtroDesde" class="form-control">
+        </div>
+        <div>
+            <label for="filtroHasta">Hasta</label>
+            <input type="date" id="filtroHasta" class="form-control">
+        </div>
+        <label class="listado-cobros-check">
+            <input type="checkbox" id="incluirAnulados"> Incluir anulados
+        </label>
+    </div>
+
+    <div class="listado-cobros-resumen" id="resumenCobros"></div>
+
+    <table id="tablaCobros" data-orden="manual">
         <thead>
             <tr>
                 <th style="width:48px;"></th>
-                <th>Alumno</th>
-                <th>Método</th>
-                <th>Meses</th>
-                <th>Importe</th>
-                <th>Fecha</th>
+                <th data-sort="alumno">Alumno</th>
+                <th data-sort="metodo">Método</th>
+                <th>Cuotas</th>
+                <th data-sort="importe">Importe</th>
+                <th data-sort="fecha">Fecha</th>
                 <th class="acciones-col">Acciones</th>
             </tr>
         </thead>
         <tbody></tbody>
     </table>
-
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.75rem;">
-        <span id="contadorCobros" style="font-size:0.82rem; color:var(--text-muted);"></span>
-        <nav aria-label="Paginación" class="ulpgcds-pager" style="margin-top:0;">
-            <ul id="paginador"></ul>
-        </nav>
-    </div>
+    <div id="paginador"></div>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-// Auth global desde auth.js (cargado en base.html)
-
+// Listado de cobros. Desde 2026-09-29 pagina, filtra y ordena en el backend
+// (antes traía solo los últimos 200 de 26.248 cobros y filtraba en memoria).
 document.addEventListener("DOMContentLoaded", () => {
   if (!getToken()) { logout(); return; }
 
   const API = "http://127.0.0.1:8000";
+  const tbody = document.querySelector("#tablaCobros tbody");
 
-  let cobrosData      = [];
-  let cobrosFiltrados = [];
-  let paginaActual    = 1;
-  const POR_PAGINA    = 15;
+  const filtros = { search: "", metodo: "", carrera: "", fecha_desde: "", fecha_hasta: "", incluir_anulados: "" };
+  let ordering = "";
+
+  function esc(t) {
+    const d = document.createElement("div");
+    d.textContent = t ?? "";
+    return d.innerHTML;
+  }
+  function fmtARS(n) {
+    return "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+  }
 
   // ===========================
-  // AVATAR
+  // AVATAR / CHIP MÉTODO
   // ===========================
   const AVATAR_COLORS = [
     ["#e0f2fe","#0369a1"], ["#dcfce7","#16a34a"], ["#ede9fe","#7c3aed"],
     ["#fef3c7","#d97706"], ["#fce7f3","#db2777"], ["#fee2e2","#dc2626"],
     ["#f0fdf4","#15803d"], ["#eff6ff","#1d4ed8"],
   ];
-  function avatarColor(texto) {
-    let h = 0;
-    for (let i = 0; i < texto.length; i++) h = texto.charCodeAt(i) + ((h << 5) - h);
-    return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
-  }
   function renderAvatar(nombre) {
+    let h = 0;
+    const t = (nombre || "").toLowerCase();
+    for (let i = 0; i < t.length; i++) h = t.charCodeAt(i) + ((h << 5) - h);
+    const [bg, color] = AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
     const partes = (nombre || "").trim().split(/[\s,]+/).filter(Boolean);
-    const ini    = (partes[0]?.[0] ?? "").toUpperCase() + (partes[1]?.[0] ?? "").toUpperCase();
-    const [bg, color] = avatarColor((nombre || "").toLowerCase());
-    return `<div style="width:36px;height:36px;border-radius:50%;background:${bg};
-      color:${color};font-size:0.78rem;font-weight:800;
-      display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ini || "?"}</div>`;
+    const ini = ((partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "")).toUpperCase();
+    return `<div class="listado-cobros-avatar" style="background:${bg};color:${color};">${esc(ini || "?")}</div>`;
+  }
+  function metodoClase(desc) {
+    const d = (desc || "").toLowerCase();
+    if (d.includes("efectivo")) return "efectivo";
+    if (d.includes("transferencia")) return "transferencia";
+    if (d.includes("cheque")) return "cheque";
+    return "otro";
   }
 
   // ===========================
-  // CHIP MÉTODO DE PAGO
+  // PAGINADOR (server-side) + ORDEN (server-side)
   // ===========================
-  const METODO_ESTILOS = {
-    "efectivo":      { bg: "#dcfce7", color: "#16a34a" },
-    "transferencia": { bg: "#e0f2fe", color: "#0369a1" },
-    "débito":        { bg: "#fef3c7", color: "#d97706" },
-    "debito":        { bg: "#fef3c7", color: "#d97706" },
-    "crédito":       { bg: "#fce7f3", color: "#db2777" },
-    "credito":       { bg: "#fce7f3", color: "#db2777" },
-    "tarjeta":       { bg: "#fce7f3", color: "#db2777" },
-    "cheque":        { bg: "#f0fdf4", color: "#15803d" },
-  };
-  function chipMetodo(metodo) {
-    if (!metodo) return "—";
-    const key    = metodo.toLowerCase();
-    const estilo = Object.entries(METODO_ESTILOS).find(([k]) => key.includes(k))?.[1]
-                   ?? { bg: "#ede9fe", color: "#5b21b6" };
-    return `<span style="display:inline-flex;align-items:center;background:${estilo.bg};
-      color:${estilo.color};border-radius:20px;padding:2px 10px;
-      font-size:0.78rem;font-weight:600;">${metodo}</span>`;
+  const pager = crearPaginador(document.getElementById("paginador"), {
+    porPagina: 20, etiqueta: "cobros", claveStorage: "cobros", onChange: () => cargarCobros(),
+  });
+  const CAMPO_ORDEN = { alumno: "alumno", metodo: "metodo", importe: "importe", fecha: "fecha" };
+  habilitarOrden(document.getElementById("tablaCobros"), {
+    onOrden: (campo, asc) => {
+      ordering = (asc ? "" : "-") + CAMPO_ORDEN[campo];
+      pager.irA(1);
+      cargarCobros();
+    },
+  });
+
+  function construirParams() {
+    const p = new URLSearchParams();
+    Object.entries(filtros).forEach(([k, v]) => { if (v) p.set(k, v); });
+    if (ordering) p.set("ordering", ordering);
+    return p;
   }
 
-  let filtroMetodoVal  = "";
-  let filtroCarreraVal = "";
-  let filtroBusqueda   = "";
-  let searchTimeout    = null;
-
   // ===========================
-  // CARGAR FILTROS
+  // FILTROS
   // ===========================
   async function cargarFiltros() {
     const [rMetodos, rCarreras] = await Promise.all([
       authFetch(`${API}/ctacte/metodos-pagos/`),
       authFetch(`${API}/api/carreras/`),
     ]);
-
     if (rMetodos && rMetodos.ok) {
-      const metodos = await rMetodos.json();
       const sel = document.getElementById("filtroMetodo");
-      metodos.forEach(m => {
-        const opt = document.createElement("option");
-        opt.value = m.id_metodo_pago;
-        opt.textContent = m.descripcion;
-        sel.appendChild(opt);
-      });
+      (await rMetodos.json()).forEach(m => sel.add(new Option(m.descripcion, m.id_metodo_pago)));
     }
-
     if (rCarreras && rCarreras.ok) {
-      const carreras = await rCarreras.json();
       const sel = document.getElementById("filtroCarrera");
-      carreras.forEach(c => {
-        const opt = document.createElement("option");
-        opt.value = c.id_carrera;
-        opt.textContent = c.descripcion;
-        sel.appendChild(opt);
-      });
+      (await rCarreras.json()).forEach(c => sel.add(new Option(c.descripcion, c.id_carrera)));
     }
   }
 
@@ -163,302 +166,179 @@ document.addEventListener("DOMContentLoaded", () => {
   // CARGAR COBROS
   // ===========================
   async function cargarCobros() {
-    const tbody = document.querySelector("#tablaCobros tbody");
-    if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando...</td></tr>`;
+    const p = construirParams();
+    p.set("limit", pager.porPagina);
+    p.set("offset", pager.offset);
 
-    let url = `${API}/ctacte/pagos/?limit=200`;
-    if (filtroMetodoVal)  url += `&metodo=${filtroMetodoVal}`;
-    if (filtroCarreraVal) url += `&carrera=${filtroCarreraVal}`;
-
-    const resp = await authFetch(url);
+    const resp = await authFetch(`${API}/ctacte/pagos/?${p}`);
     if (!resp) return;
+    if (!resp.ok) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--color-danger);">No se pudieron cargar los cobros.</td></tr>`;
+      return;
+    }
     const data = await resp.json();
-    if (!Array.isArray(data)) return;
-
-    cobrosData = data;
-    aplicarFiltroLocal();
+    pager.setTotal(data.total || 0);
+    document.getElementById("resumenCobros").innerHTML = data.total
+      ? `<strong>${Number(data.total).toLocaleString("es-AR")}</strong> cobro${data.total === 1 ? "" : "s"} · total recaudado <strong>${fmtARS(data.importe_total)}</strong>${filtros.incluir_anulados ? " (sin contar anulados)" : ""}`
+      : "";
+    renderTabla(data.resultados || []);
   }
 
-  // ===========================
-  // FILTRO LOCAL (búsqueda por alumno)
-  // ===========================
-  function aplicarFiltroLocal() {
-    const q = filtroBusqueda.toLowerCase();
-    cobrosFiltrados = q
-      ? cobrosData.filter(p => (p.alumno_nombre || "").toLowerCase().includes(q))
-      : cobrosData;
-    paginaActual = 1;
-    mostrarPagina();
-  }
-
-  // ===========================
-  // MOSTRAR TABLA
-  // ===========================
-  function mostrarPagina() {
-    const tbody = document.querySelector("#tablaCobros tbody");
-    if (!tbody) return;
-    tbody.innerHTML = "";
-
-    const inicio = (paginaActual - 1) * POR_PAGINA;
-    const pag    = cobrosFiltrados.slice(inicio, inicio + POR_PAGINA);
-
-    if (!pag.length) {
+  function renderTabla(pagos) {
+    if (!pagos.length) {
       tbody.innerHTML = `
         <tr>
           <td colspan="7" style="text-align:center;padding:3rem;color:var(--text-muted);">
             <span class="material-icons" style="font-size:2.5rem;display:block;margin-bottom:0.5rem;opacity:0.4;">payments</span>
-            Sin cobros registrados.
+            Sin cobros para este filtro.
           </td>
         </tr>`;
-      mostrarPaginador();
       return;
     }
-
-    pag.forEach(pago => {
-      const fecha = new Date(pago.fecha_pago).toLocaleDateString("es-AR", {
-        day: "2-digit", month: "2-digit", year: "numeric"
-      });
-
-      const detalles   = pago.detalles || [];
-      const mesesTexto = detalles.map(d => `${d.mes_nombre} ${d.anio_pago}`).join(", ");
-      const mesesCell  = detalles.length > 2
-        ? `<span title="${mesesTexto}" style="cursor:default;">
-             ${detalles.length} meses
-             <span style="font-size:0.75rem;color:var(--text-muted);">(${detalles[0].mes_nombre}–${detalles[detalles.length-1].mes_nombre})</span>
-           </span>`
-        : `<span style="font-size:0.85rem;color:#6b7280;">${mesesTexto || "—"}</span>`;
-
-      const importe = `$${Number(pago.importe_total).toLocaleString("es-AR")}`;
-
-      const tr = document.createElement("tr");
-      tr.style.cursor = "pointer";
-      tr.dataset.alumno = pago.id_alumno || "";
-
-      tr.innerHTML = `
-        <td style="padding-right:0;width:48px;">${renderAvatar(pago.alumno_nombre)}</td>
-        <td>${pago.alumno_nombre || "—"}</td>
-        <td>${chipMetodo(pago.metodo)}</td>
-        <td>${mesesCell}</td>
-        <td><span style="font-weight:800;font-size:1rem;color:#16a34a;">${importe}</span></td>
-        <td style="font-size:0.85rem;color:var(--text-muted);">${fecha}</td>
-        <td class="acciones-col">
-          <div style="position:relative; display:inline-block;">
-            <button class="btn-menu-cobro" data-id="${pago.id_pago}"
-              style="background:none; border:none; cursor:pointer; padding:0.3rem 0.6rem;
-                     border-radius:6px; color:#6b7280; font-size:1.4rem; line-height:1;
-                     transition: background 0.15s;"
-              onmouseenter="this.style.background='#f3f4f6'"
-              onmouseleave="this.style.background='none'">
-              ⋮
-            </button>
-            <div class="dropdown-menu-cobro hidden" data-id="${pago.id_pago}"
-              style="position:fixed; background:#fff; border:1px solid #e5e7eb;
-                     border-radius:10px; box-shadow:0 4px 20px rgba(0,0,0,0.12);
-                     min-width:190px; z-index:1000; overflow:hidden; padding:4px 0;">
-
-              <button class="menu-item-cobro btn-ver-comprobante" data-id="${pago.id_pago}"
-                style="display:flex; align-items:center; gap:0.7rem;
-                       width:100%; padding:0.55rem 1rem;
-                       background:none; border:none; cursor:pointer;
-                       font-size:0.88rem; color:#374151; text-align:left;
-                       font-family:inherit;">
-                <span class="material-icons" style="font-size:18px; color:#6b7280;">print</span>
-                Ver comprobante
+    tbody.innerHTML = pagos.map(pago => {
+      const fecha = pago.fecha_pago
+        ? new Date(pago.fecha_pago).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })
+        : "—";
+      const cuotas = (pago.detalles || []).filter(d => d.concepto_nombre !== "Recargo");
+      const tieneRecargo = (pago.detalles || []).some(d => d.concepto_nombre === "Recargo");
+      const texto = cuotas.map(d => `${d.mes_nombre} ${d.anio_pago}`).join(", ");
+      const cuotasCell = cuotas.length > 2
+        ? `<span title="${esc(texto)}">${cuotas.length} cuotas <span class="listado-cobros-sub">(${esc(cuotas[0].mes_nombre)} ${cuotas[0].anio_pago} – ${esc(cuotas[cuotas.length - 1].mes_nombre)} ${cuotas[cuotas.length - 1].anio_pago})</span></span>`
+        : `<span class="listado-cobros-sub">${esc(texto) || "—"}</span>`;
+      const extra = [
+        tieneRecargo ? '<span class="cobro2-chip estado-pendiente">+ recargo</span>' : "",
+        pago.nro_comprobante ? `<span class="listado-cobros-sub">N.º ${esc(pago.nro_comprobante)}</span>` : "",
+      ].join(" ");
+      const anulado = pago.anulado
+        ? `<span class="cobro2-chip metodo-pendiente" title="${esc(pago.motivo_anulacion || "")}">Anulado</span>`
+        : "";
+      return `
+        <tr class="${pago.anulado ? "cobro-anulado" : ""}" data-alumno="${pago.id_alumno || ""}">
+          <td style="padding-right:0;width:48px;">${renderAvatar(pago.alumno_nombre)}</td>
+          <td>${esc(pago.alumno_nombre || "—")} ${anulado}</td>
+          <td><span class="cobro2-chip metodo-${metodoClase(pago.metodo)}">${esc(pago.metodo || "—")}</span></td>
+          <td>${cuotasCell} ${extra}</td>
+          <td data-sort-value="${pago.importe_total}"><span class="listado-cobros-importe">${fmtARS(pago.importe_total)}</span></td>
+          <td class="listado-cobros-sub">${fecha}</td>
+          <td class="acciones-col">
+            <button class="btn-menu-alumno btn-menu-cobro" data-id="${pago.id_pago}" title="Acciones">⋮</button>
+            <div class="dropdown-menu-alumno dropdown-menu-cobro hidden" data-id="${pago.id_pago}">
+              <button class="menu-item-alumno btn-ver-comprobante" data-id="${pago.id_pago}">
+                <span class="material-icons">print</span> Ver comprobante
               </button>
-
-              <button class="menu-item-cobro btn-ir-cobros" data-alumno="${pago.id_alumno || ''}"
-                style="display:flex; align-items:center; gap:0.7rem;
-                       width:100%; padding:0.55rem 1rem;
-                       background:none; border:none; cursor:pointer;
-                       font-size:0.88rem; color:#374151; text-align:left;
-                       font-family:inherit;">
-                <span class="material-icons" style="font-size:18px; color:#6b7280;">payments</span>
-                Ir a cobros
+              <button class="menu-item-alumno btn-ir-cobros" data-alumno="${pago.id_alumno || ""}">
+                <span class="material-icons">payments</span> Ir a la cuenta del alumno
               </button>
-
             </div>
-          </div>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-
-    // Hover en items del menú
-    document.querySelectorAll(".menu-item-cobro").forEach(item => {
-      item.addEventListener("mouseenter", () => item.style.background = "#f3f4f6");
-      item.addEventListener("mouseleave", () => item.style.background = "none");
-    });
-
-    // Contador
-    const contador = document.getElementById("contadorCobros");
-    if (contador) {
-      const total = cobrosFiltrados.length;
-      const desde = total === 0 ? 0 : (paginaActual - 1) * POR_PAGINA + 1;
-      const hasta = Math.min(paginaActual * POR_PAGINA, total);
-      contador.textContent = total > 0 ? `Mostrando ${desde}–${hasta} de ${total} cobros` : "";
-    }
-
-    mostrarPaginador();
+          </td>
+        </tr>`;
+    }).join("");
   }
 
   // ===========================
-  // CLICK EN FILA → ficha alumno
+  // CLICK EN FILA → ficha del alumno
   // ===========================
   document.addEventListener("click", e => {
     const fila = e.target.closest("#tablaCobros tbody tr");
-    if (!fila) return;
+    if (!fila || !fila.dataset.alumno) return;
     if (e.target.closest(".btn-menu-cobro") || e.target.closest(".dropdown-menu-cobro")) return;
-    const alumnoId = fila.dataset.alumno;
-    if (alumnoId) window.location.href = `/alumnos/${alumnoId}/`;
+    window.location.href = `/alumnos/${fila.dataset.alumno}/`;
   });
 
   // ===========================
-  // MENÚ ⋮ — abrir/cerrar
+  // MENÚ ⋮
   // ===========================
+  function cerrarMenus() {
+    document.querySelectorAll(".dropdown-menu-cobro").forEach(m => m.classList.add("hidden"));
+  }
   document.addEventListener("click", e => {
-    if (!e.target.closest(".btn-menu-cobro") && !e.target.closest(".dropdown-menu-cobro")) {
-      document.querySelectorAll(".dropdown-menu-cobro").forEach(m => m.classList.add("hidden"));
-    }
+    if (!e.target.closest(".btn-menu-cobro") && !e.target.closest(".dropdown-menu-cobro")) cerrarMenus();
   });
-
   document.addEventListener("click", e => {
     const btn = e.target.closest(".btn-menu-cobro");
     if (!btn) return;
     e.stopPropagation();
+    const dropdown = document.querySelector(`.dropdown-menu-cobro[data-id="${btn.dataset.id}"]`);
+    const estabaOculto = dropdown.classList.contains("hidden");
+    cerrarMenus();
+    if (!estabaOculto) return;
 
-    const id       = btn.dataset.id;
-    const dropdown = document.querySelector(`.dropdown-menu-cobro[data-id="${id}"]`);
-
-    document.querySelectorAll(".dropdown-menu-cobro").forEach(m => {
-      if (m !== dropdown) m.classList.add("hidden");
-    });
-
-    if (dropdown.classList.contains("hidden")) {
-      const rect = btn.getBoundingClientRect();
-      dropdown.style.top  = `${rect.bottom + window.scrollY + 4}px`;
-      dropdown.style.left = `${rect.right - dropdown.offsetWidth + window.scrollX}px`;
-      dropdown.classList.remove("hidden");
-
-      requestAnimationFrame(() => {
-        const dr = dropdown.getBoundingClientRect();
-        if (dr.right > window.innerWidth) {
-          dropdown.style.left = `${window.innerWidth - dr.width - 8 + window.scrollX}px`;
-        }
-        if (dr.bottom > window.innerHeight) {
-          dropdown.style.top = `${rect.top + window.scrollY - dr.height - 4}px`;
-        }
-      });
-    } else {
-      dropdown.classList.add("hidden");
-    }
+    // Sacar "hidden" ANTES de medir: con display:none offsetWidth da 0
+    // (mismo bug que se corrigió en Alumnos en la Sesión 15).
+    dropdown.classList.remove("hidden");
+    const rect = btn.getBoundingClientRect();
+    let left = rect.right - dropdown.offsetWidth;
+    let top = rect.bottom + 4;
+    if (left + dropdown.offsetWidth > window.innerWidth - 8) left = window.innerWidth - dropdown.offsetWidth - 8;
+    if (top + dropdown.offsetHeight > window.innerHeight - 8) top = rect.top - dropdown.offsetHeight - 4;
+    dropdown.style.left = `${Math.max(8, left)}px`;
+    dropdown.style.top = `${top}px`;
   });
-
   document.addEventListener("click", e => {
     const btn = e.target.closest(".btn-ver-comprobante");
     if (!btn) return;
-    document.querySelectorAll(".dropdown-menu-cobro").forEach(m => m.classList.add("hidden"));
+    cerrarMenus();
     window.open(`/cobros/comprobante/${btn.dataset.id}/`, "_blank");
   });
-
   document.addEventListener("click", e => {
     const btn = e.target.closest(".btn-ir-cobros");
     if (!btn) return;
-    document.querySelectorAll(".dropdown-menu-cobro").forEach(m => m.classList.add("hidden"));
-    const alumnoId = btn.dataset.alumno;
-    if (alumnoId) window.location.href = `/cobros/cobros/?alumno=${alumnoId}`;
+    cerrarMenus();
+    if (btn.dataset.alumno) window.location.href = `/cobros/cobros/?alumno=${btn.dataset.alumno}`;
   });
-
-  // ===========================
-  // PAGINADOR
-  // ===========================
-  function mostrarPaginador() {
-    const cont = document.getElementById("paginador");
-    if (!cont) return;
-    cont.innerHTML = "";
-
-    const total = Math.ceil(cobrosFiltrados.length / POR_PAGINA);
-    if (total <= 1) return;
-
-    function addBtn(label, page, activo = false) {
-      const li  = document.createElement("li");
-      if (activo) li.classList.add("active");
-      const btn = document.createElement("a");
-      btn.href        = "#";
-      btn.textContent = label;
-      btn.addEventListener("click", e => {
-        e.preventDefault();
-        paginaActual = page;
-        mostrarPagina();
-      });
-      li.appendChild(btn);
-      cont.appendChild(li);
-    }
-
-    function addEllipsis() {
-      const li   = document.createElement("li");
-      const span = document.createElement("span");
-      span.textContent = "…";
-      span.style.cssText = "padding:0 0.5rem; color:var(--text-muted); line-height:2rem; display:block;";
-      li.appendChild(span);
-      cont.appendChild(li);
-    }
-
-    const visible = new Set([1, total]);
-    for (let i = Math.max(1, paginaActual - 2); i <= Math.min(total, paginaActual + 2); i++) {
-      visible.add(i);
-    }
-    const paginas = [...visible].sort((a, b) => a - b);
-
-    const liPrev = document.createElement("li");
-    const aPrev  = document.createElement("a");
-    aPrev.href        = "#";
-    aPrev.textContent = "‹";
-    aPrev.style.cssText = paginaActual === 1 ? "opacity:.35; pointer-events:none;" : "";
-    aPrev.addEventListener("click", e => { e.preventDefault(); if (paginaActual > 1) { paginaActual--; mostrarPagina(); } });
-    liPrev.appendChild(aPrev);
-    cont.appendChild(liPrev);
-
-    let anterior = null;
-    paginas.forEach(p => {
-      if (anterior !== null && p - anterior > 1) addEllipsis();
-      addBtn(String(p), p, p === paginaActual);
-      anterior = p;
-    });
-
-    const liNext = document.createElement("li");
-    const aNext  = document.createElement("a");
-    aNext.href        = "#";
-    aNext.textContent = "›";
-    aNext.style.cssText = paginaActual === total ? "opacity:.35; pointer-events:none;" : "";
-    aNext.addEventListener("click", e => { e.preventDefault(); if (paginaActual < total) { paginaActual++; mostrarPagina(); } });
-    liNext.appendChild(aNext);
-    cont.appendChild(liNext);
-  }
 
   // ===========================
   // EVENTOS FILTROS
   // ===========================
+  function aplicarFiltros() { pager.irA(1); cargarCobros(); }
+
+  let timer;
   document.getElementById("buscadorCobro").addEventListener("input", e => {
-    clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(() => {
-      filtroBusqueda = e.target.value.trim();
-      aplicarFiltroLocal();
-    }, 250);
+    clearTimeout(timer);
+    timer = setTimeout(() => { filtros.search = e.target.value.trim(); aplicarFiltros(); }, 350);
   });
-
-  document.getElementById("filtroMetodo").addEventListener("change", e => {
-    filtroMetodoVal = e.target.value;
-    cargarCobros();
-  });
-
-  document.getElementById("filtroCarrera").addEventListener("change", e => {
-    filtroCarreraVal = e.target.value;
-    cargarCobros();
+  document.getElementById("filtroMetodo").addEventListener("change", e => { filtros.metodo = e.target.value; aplicarFiltros(); });
+  document.getElementById("filtroCarrera").addEventListener("change", e => { filtros.carrera = e.target.value; aplicarFiltros(); });
+  document.getElementById("incluirAnulados").addEventListener("change", e => { filtros.incluir_anulados = e.target.checked ? "1" : ""; aplicarFiltros(); });
+  ["filtroDesde", "filtroHasta"].forEach(id => {
+    document.getElementById(id).addEventListener("change", () => {
+      const desde = document.getElementById("filtroDesde").value;
+      const hasta = document.getElementById("filtroHasta").value;
+      if (desde && hasta && desde > hasta) { showAlert("La fecha 'Desde' no puede ser posterior a 'Hasta'.", "warning"); return; }
+      filtros.fecha_desde = desde;
+      filtros.fecha_hasta = hasta;
+      aplicarFiltros();
+    });
   });
 
   // ===========================
-  // INICIALIZAR
+  // EXPORTAR CSV (todos los cobros filtrados, generado en el backend)
   // ===========================
+  document.getElementById("btnExportarCsv").addEventListener("click", async () => {
+    const btn = document.getElementById("btnExportarCsv");
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
+    try {
+      const p = construirParams();
+      p.set("formato", "csv");
+      const resp = await authFetch(`${API}/ctacte/pagos/?${p}`);
+      if (!resp || !resp.ok) { showAlert("No se pudo generar el CSV.", "error"); return; }
+      const blob = await resp.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `cobros_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  });
+
   cargarFiltros();
   cargarCobros();
 });

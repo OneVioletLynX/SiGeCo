@@ -209,7 +209,8 @@ def get_charts_cont(fecha_desde=None, fecha_hasta=None, carrera_id=None):
 
     for carrera in carreras_qs:
         nombres_carreras.append(carrera.descripcion)
-        valor_cuota_obj = Valor.objects.filter(id_carrera=carrera).order_by("-fecha_inicio").first()
+        valor_cuota_obj = Valor.objects.filter(id_carrera=carrera, id_concepto_id=1)  # solo "Importe cuota" (antes tomaba el último valor de cualquier concepto: recargo, inscripción…)
+        valor_cuota_obj = valor_cuota_obj.order_by("-fecha_inicio", "-id_valor").first()
         valor_cuota = valor_cuota_obj.importe if valor_cuota_obj else 0
 
         alumnos_en_carrera = list(

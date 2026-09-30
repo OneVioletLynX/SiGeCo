@@ -34,7 +34,7 @@ def bonos_por_carrera_data(fecha_desde, fecha_hasta):
             id_carrera=carrera,
             id_concepto__id_concepto=CONCEPTO_CUOTA_ID,
             fecha_inicio__lte=fecha_hasta 
-        ).order_by('-fecha_inicio').first()
+        ).order_by('-fecha_inicio', '-id_valor').first()
         
         valor_cuota_por_carrera[carrera.id_carrera] = float(valor_obj.importe) if valor_obj else 0.00
     

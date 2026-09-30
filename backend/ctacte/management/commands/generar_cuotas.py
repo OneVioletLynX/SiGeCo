@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand
-from ctacte.services import generar_cuotas_mes, MESES_CICLO
+from ctacte.services import generar_cuotas_mes
+from ctacte.constantes import MESES_CUOTA
 
 
 class Command(BaseCommand):
@@ -25,7 +26,7 @@ class Command(BaseCommand):
         mes  = options.get('mes')
         anio = options.get('anio')
 
-        if mes and mes not in MESES_CICLO:
+        if mes and mes not in MESES_CUOTA:
             self.stdout.write(
                 self.style.ERROR(f"El mes {mes} está fuera del ciclo académico (marzo=3 a diciembre=12).")
             )

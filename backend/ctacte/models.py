@@ -27,6 +27,14 @@ class MetodoPago(models.Model):
         return self.descripcion
 
 
+class PagoVigenteManager(models.Manager):
+    """Manager por defecto: excluye pagos anulados. Así todos los reportes,
+    estadísticas y listados dejan de contarlos sin tocar cada consulta.
+    Para ver también los anulados (comprobante, anulación) usar Pago.todos."""
+    def get_queryset(self):
+        return super().get_queryset().filter(anulado=False)
+
+
 class Pago(models.Model):
 
     id_pago = models.AutoField(primary_key=True)
@@ -54,8 +62,24 @@ class Pago(models.Model):
         related_name="pagos"
     )
 
+    # N.º de comprobante de transferencia / N.º de cheque
+    nro_comprobante = models.CharField(max_length=50, null=True, blank=True)
+    # Nota libre (ej. motivo de un pago parcial)
+    observacion = models.CharField(max_length=255, null=True, blank=True)
+    registrado_por = models.CharField(max_length=150, null=True, blank=True)
+
+    # Anulación (reemplaza al borrado físico: el pago queda con rastro contable)
+    anulado = models.BooleanField(default=False)
+    motivo_anulacion = models.CharField(max_length=255, null=True, blank=True)
+    fecha_anulacion = models.DateTimeField(null=True, blank=True)
+    anulado_por = models.CharField(max_length=150, null=True, blank=True)
+
+    objects = PagoVigenteManager()
+    todos = models.Manager()
+
     class Meta:
         db_table = "ctacte_pago"
+        base_manager_name = "todos"
         ordering = ["-fecha_pago"]
         verbose_name = "Pago"
         verbose_name_plural = "Pagos"
@@ -63,6 +87,12 @@ class Pago(models.Model):
     def __str__(self):
         alumno_nombre = self.id_alumno.nombre if self.id_alumno else "Alumno"
         return f"Pago #{self.id_pago} - {alumno_nombre} - ${self.importe_total}"
+
+
+class PagoDetalleVigenteManager(models.Manager):
+    """Excluye los detalles de pagos anulados (ver PagoVigenteManager)."""
+    def get_queryset(self):
+        return super().get_queryset().filter(pago__anulado=False)
 
 
 class PagoDetalle(models.Model):
@@ -102,12 +132,16 @@ class PagoDetalle(models.Model):
         default=0
     )
 
+    objects = PagoDetalleVigenteManager()
+    todos = models.Manager()
+
     class Meta:
         db_table = "pago_detalle"
-        # La unicidad es por pago (que pertenece a un alumno), carrera, mes y año.
-        # Esto impide duplicar el mismo mes/carrera/año dentro del mismo pago,
-        # y la validación en RegistrarPago impide duplicarlo entre pagos distintos.
-        unique_together = [["pago", "carrera", "mes", "anio_pago"]]
+        base_manager_name = "todos"
+        # Unicidad por pago + carrera + mes + año + concepto: dentro de un mismo
+        # pago un mes puede tener su cuota Y su recargo como ítems separados.
+        # Entre pagos distintos un mes puede repetirse (pago parcial + saldo).
+        unique_together = [["pago", "carrera", "mes", "anio_pago", "id_concepto"]]
         verbose_name = "Detalle de Pago"
         verbose_name_plural = "Detalles de Pago"
 
@@ -163,6 +197,18 @@ class Cuota(models.Model):
         decimal_places=2,
         default=0
     )
+
+    # Cuánto se lleva pagado de esta cuota (saldo = importe - importe_pagado).
+    # Permite pagos parciales (estado "Parcial").
+    importe_pagado = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+
+    @property
+    def saldo(self):
+        return max(self.importe - self.importe_pagado, 0)
 
     class Meta:
         db_table = "ctacte_cuota"

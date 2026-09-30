@@ -18,7 +18,7 @@ class ValoresListCreate(APIView):
             qs = qs.filter(id_carrera=carrera)
         if concepto:
             qs = qs.filter(id_concepto=concepto)
-        serializer = ValorSerializer(qs.order_by("-fecha_inicio"), many=True)
+        serializer = ValorSerializer(qs.order_by("-fecha_inicio", "-id_valor"), many=True)
         return Response(serializer.data)
 
     def post(self, request):
@@ -73,7 +73,7 @@ class ValorVigenteView(APIView):
         valor = (
             Valor.objects
             .filter(id_carrera=carrera, id_concepto=concepto, fecha_inicio__lte=fecha)
-            .order_by("-fecha_inicio")
+            .order_by("-fecha_inicio", "-id_valor")
             .first()
         )
 
@@ -86,7 +86,7 @@ class ValorVigenteView(APIView):
         valor = (
             Valor.objects
             .filter(id_carrera=carrera, id_concepto=concepto)
-            .order_by("fecha_inicio")
+            .order_by("fecha_inicio", "id_valor")
             .first()
         )
 
