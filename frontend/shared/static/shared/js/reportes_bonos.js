@@ -93,7 +93,7 @@ document.addEventListener("DOMContentLoaded", () => {
         trH.innerHTML = `
             <th style="text-align:left; min-width:70px;">Legajo</th>
             <th style="text-align:left; min-width:200px;">Alumno</th>
-            ${mesAbrev.map(m => `<th class="col-mes">${m}</th>`).join("")}
+            ${mesAbrev.map(m => `<th class="col-mes" data-no-sort>${m}</th>`).join("")}
             <th class="col-mes" style="min-width:52px; color:var(--color-primary);">Total</th>
         `;
         matrizHead.appendChild(trH);
@@ -116,9 +116,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             tr.innerHTML = `
                 <td class="col-legajo">${a.legajo}</td>
-                <td class="col-nombre">${a.nombre}${badgeIng}</td>
+                <td class="col-nombre" data-sort-value="${a.nombre}">${a.nombre}${badgeIng}</td>
                 ${celdaMeses}
-                <td class="col-total">${a.total_pagados}/${meses.length}</td>
+                <td class="col-total" data-sort-value="${a.total_pagados}">${a.total_pagados}/${meses.length}</td>
             `;
             matrizBody.appendChild(tr);
         });

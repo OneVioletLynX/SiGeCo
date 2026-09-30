@@ -39,7 +39,7 @@
   <!-- Fuente -->
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <!-- CSS propio (chips, alerts, tablas, etc.) -->
-  <link rel="stylesheet" href="{% static 'shared/css/style.css' %}">
+  <link rel="stylesheet" href="{% static 'shared/css/style.css' %}?v=5">
   <!-- Ocultar ítems de nav por rol antes del primer paint -->
   <style>[data-seccion] { display: none; }</style>
 
@@ -194,6 +194,8 @@
   <!-- JS global -->
   <script src="{% static 'shared/js/script.js' %}"></script>
   <script src="{% static 'shared/js/auth.js' %}"></script>
+  <script src="{% static 'shared/js/paginador.js' %}?v=2"></script>
+  <script src="{% static 'shared/js/ordenador.js' %}?v=1"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/flowbite/2.3.0/flowbite.min.js"></script>
 
   <!-- Sidebar: submenú + ítem activo -->

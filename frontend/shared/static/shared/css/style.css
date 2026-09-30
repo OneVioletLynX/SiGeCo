@@ -69,7 +69,7 @@ th {
   color: #9ca3af;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  cursor: pointer;
+  cursor: default;
   user-select: none;
   border-bottom: 1px solid var(--border-color);
 }
@@ -85,14 +85,20 @@ tr:last-child td { border-bottom: none; }
 
 tbody tr:hover { background-color: #f9fafb; }
 
-th img {
-  width: 14px;
+/* Encabezados ordenables (shared/js/ordenador.js). Solo los th.sortable
+   muestran la manito; el resto (avatar, acciones) queda con cursor normal. */
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--text-color); }
+th.sortable .sort-icon {
+  font-size: 1rem;
   vertical-align: middle;
-  opacity: 0.4;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  margin-left: 2px;
+  opacity: 0.35;
+  text-transform: none;   /* los ligatures de Material Icons son sensibles a mayúsculas */
+  letter-spacing: normal;
 }
-th.active img { opacity: 0.9; }
-th.asc img    { transform: rotate(180deg); }
+th.sortable.active { color: var(--color-primary); }
+th.sortable.active .sort-icon { opacity: 1; }
 
 .acciones-col { width: 60px; text-align: center; }
 
@@ -386,28 +392,121 @@ input.has-error, select.has-error {
 /* =====================================================
    PAGINADOR
    ===================================================== */
-.ulpgcds-pager ul {
-  list-style: none;
+/* Barra compacta que funciona como pie de la tabla (generada por
+   shared/js/paginador.js → crearPaginador). Reemplaza al viejo
+   .ulpgcds-pager de números sueltos (2026-09-29). */
+.pager-bar {
   display: flex;
-  gap: 6px;
-  padding: 0;
-  justify-content: center;
   align-items: center;
-  margin-top: 8px;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: #fff;
+  border-top: 1px solid var(--border-color);
+  border-radius: 0 0 12px 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  font-size: 0.82rem;
+  color: var(--text-muted);
 }
-.ulpgcds-pager li a {
-  display: block;
-  text-decoration: none;
-  padding: 6px 12px;
-  border-radius: 8px;
-  color: var(--text-color);
-  font-size: 0.875rem;
+.pager-bar[hidden] { display: none; }
+
+/* La tabla y su paginador se ven como una sola card */
+table:has(+ .pager-bar:not([hidden])) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-bottom: 0;
+}
+.table-wrapper > table + .pager-bar { margin-top: -12px; } /* anula el gap del .table-wrapper */
+
+/* Variante dentro de una card (Mensajería, feeds de Auditoría/Logs):
+   la card ya pone fondo, sombra y esquinas; la barra es solo el pie. */
+.pager-bar.pager-embebido {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 12px 0 0;
+  margin-top: 1rem;
+}
+.table-card > .pager-bar.pager-embebido { padding: 10px 16px; margin-top: 0; }
+
+.pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
-  border: 1.5px solid transparent;
-  transition: all 0.15s;
+  margin: 0;
 }
-.ulpgcds-pager li a:hover { background: #f3f4f6; border-color: var(--border-color); }
-.ulpgcds-pager li.active a { background: var(--color-primary); color: #fff; }
+.pager-bar .pager-size-select {
+  height: 30px;
+  width: auto;
+  padding: 0 6px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  color: var(--text-color);
+  background: #fff;
+  cursor: pointer;
+}
+
+.pager-info { font-variant-numeric: tabular-nums; }
+
+.pager-nav {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pager-nav.pager-nav-unica { opacity: 0.6; }
+
+.pager-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1.5px solid transparent;
+  border-radius: 7px;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.pager-btn .material-icons { font-size: 20px; }
+.pager-btn:hover:not(:disabled) { background: var(--background-hover); border-color: var(--border-color); }
+.pager-btn:disabled { opacity: 0.3; cursor: default; }
+
+.pager-pagina {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px;
+  white-space: nowrap;
+}
+.pager-bar .pager-input {
+  width: 52px;
+  height: 30px;
+  padding: 0 4px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 7px;
+  text-align: center;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-color);
+  -moz-appearance: textfield;
+}
+.pager-bar .pager-input::-webkit-outer-spin-button,
+.pager-bar .pager-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pager-bar .pager-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(5,61,78,.1);
+}
+
+@media (max-width: 640px) {
+  .pager-nav { margin-left: 0; width: 100%; justify-content: center; }
+}
 
 /* =====================================================
    PAGE HEADER (lista y formulario)
@@ -480,3 +579,17 @@ tr.selected { background: #eff6ff; }
   border: 1.5px solid var(--border-color);
   border-radius: 8px;
 }
+
+/* Botón "Quitar carrera" (ficha del alumno y paso Académico de la edición) */
+.btn-quitar-carrera {
+  background: none;
+  border: none;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  line-height: 0;
+  transition: background 0.15s, color 0.15s;
+}
+.btn-quitar-carrera:hover { background: var(--color-danger-light); color: var(--color-danger); }
+.btn-quitar-carrera .material-icons { font-size: 20px; }

@@ -47,13 +47,7 @@
     <div class="auditoria-feed" id="feed">
       <div class="empty-state">Cargando…</div>
     </div>
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border-color);">
-      <span id="paginaInfo" style="font-size:0.82rem; color:var(--text-muted);"></span>
-      <div style="display:flex; gap:0.5rem;">
-        <button class="btn-secundario" id="btnAnterior">← Anterior</button>
-        <button class="btn-secundario" id="btnSiguiente">Siguiente →</button>
-      </div>
-    </div>
+    <div id="paginador"></div>
   </div>
 
 </div>
@@ -63,9 +57,16 @@
 <script>
 (function () {
   const API = "http://127.0.0.1:8000/api/auditoria/";
-  const LIMIT = 25;
-  let offset = 0;
   let total = 0;
+
+  // Paginador global (shared/js/paginador.js), modo server-side
+  const pager = crearPaginador(document.getElementById("paginador"), {
+    porPagina:    20,
+    etiqueta:     "registros",
+    claveStorage: "auditoria",
+    embebido:     true,
+    onChange:     () => cargar(),
+  });
 
   const ICONOS = {
     ALTA:          { label: '+', clase: 'alta' },
@@ -94,8 +95,8 @@
 
   function construirUrl() {
     const url = new URL(API);
-    url.searchParams.set("limit", LIMIT);
-    url.searchParams.set("offset", offset);
+    url.searchParams.set("limit", pager.porPagina);
+    url.searchParams.set("offset", pager.offset);
     const usuario = document.getElementById("filtroUsuario").value;
     const accion  = document.getElementById("filtroAccion").value;
     const desde   = document.getElementById("filtroDesde").value;
@@ -139,18 +140,12 @@
       }).join("");
     }
 
-    const desde1 = total ? offset + 1 : 0;
-    const hasta1 = Math.min(offset + LIMIT, total);
-    document.getElementById("paginaInfo").textContent = `${desde1}-${hasta1} de ${total}`;
-    document.getElementById("btnAnterior").disabled = offset === 0;
-    document.getElementById("btnSiguiente").disabled = offset + LIMIT >= total;
+    pager.setTotal(total);
   }
 
   ["filtroUsuario", "filtroAccion", "filtroDesde", "filtroHasta"].forEach(id => {
-    document.getElementById(id).addEventListener("change", () => { offset = 0; cargar(); });
+    document.getElementById(id).addEventListener("change", () => { pager.irA(1); cargar(); });
   });
-  document.getElementById("btnAnterior").addEventListener("click", () => { offset = Math.max(0, offset - LIMIT); cargar(); });
-  document.getElementById("btnSiguiente").addEventListener("click", () => { offset += LIMIT; cargar(); });
 
   cargarUsuarios();
   cargar();

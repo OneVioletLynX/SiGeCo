@@ -58,7 +58,9 @@ document.addEventListener("DOMContentLoaded", () => {
     async function cargarAlumnos() {
         setLoading();
         const url = new URL(`${API}/api/alumnos/`);
-        if (filtroEstado !== "all") url.searchParams.append('estado', filtroEstado);
+        // "Todos" explícito: sin el parámetro, /api/alumnos/ devuelve solo activos
+        // (la tabla mostraba 242 mientras el PDF, con otro servicio, traía todos).
+        url.searchParams.append('estado', filtroEstado);
         if (filtroCarrera !== "all") url.searchParams.append('carrera', filtroCarrera);
         if (filtroBusqueda) url.searchParams.append('search', filtroBusqueda);
 

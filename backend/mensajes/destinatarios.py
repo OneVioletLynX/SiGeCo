@@ -16,7 +16,7 @@ from alumnos.models import Alumno
 
 ID_ESTADO_ACTIVO = 1
 ID_ESTADO_FINALIZADO = 4
-ESTADOS_CUOTA_DEUDA = [2, 3]  # Pendiente, Vencida
+ESTADOS_CUOTA_DEUDA = [2, 3, 4]  # Pendiente, Vencida, Parcial (ctacte.constantes.ESTADOS_DEUDA)
 
 LIMITE_CORREOS_DIARIO = 500  # cupo de una cuenta Gmail personal (SMTP)
 
@@ -59,11 +59,12 @@ def resolver_alumnos(destino_deudores=None, destino_carrera=None, filtros=None):
 
 
 def monto_adeudado(alumno):
-    """Suma de cuotas Pendientes/Vencidas del alumno, para usar en plantillas."""
-    total = alumno.cuotas.filter(estado_id__in=ESTADOS_CUOTA_DEUDA).aggregate(
-        total=Sum('importe')
-    )['total']
-    return total or 0
+    """Saldo adeudado del alumno (cuotas Pendientes/Vencidas/Parciales,
+    descontando lo ya pagado de las parciales), para usar en plantillas."""
+    r = alumno.cuotas.filter(estado_id__in=ESTADOS_CUOTA_DEUDA).aggregate(
+        total=Sum('importe'), pagado=Sum('importe_pagado')
+    )
+    return (r['total'] or 0) - (r['pagado'] or 0)
 
 
 def correos_enviados_hoy():

@@ -44,14 +44,14 @@
     <div class="grid-wrapper">
       <div class="table-card">
         <div class="table-responsive">
-          <table>
+          <table id="tablaMensajes" data-orden="manual">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Título</th>
-                <th>Descripción</th>
-                <th>Canal</th>
-                <th>Fecha</th>
+                <th data-sort="id">ID</th>
+                <th data-sort="titulo">Título</th>
+                <th data-sort="descripcion">Descripción</th>
+                <th data-sort="tipo_envio">Canal</th>
+                <th data-sort="fecha_envio">Fecha</th>
                 <th>Alumnos</th>
                 <th>Carreras</th>
                 <th>Envíos</th>
@@ -66,11 +66,7 @@
           <p>No se encontraron mensajes.</p>
         </div>
 
-        <div class="pagination" style="display:flex; justify-content:center; align-items:center; gap:16px; padding:20px; border-top:1px solid var(--border-color);">
-          <button id="btn-prev" class="btn btn-secondary" style="width:auto;">Anterior</button>
-          <span id="page-info" style="font-size:14px; color:var(--text-muted);"></span>
-          <button id="btn-next" class="btn btn-secondary" style="width:auto;">Siguiente</button>
-        </div>
+        <div id="paginador"></div>
       </div>
     </div>
   </div>
@@ -304,5 +300,5 @@
 
 {% endblock %}
 {% block extra_js %}
-<script src="{% static 'shared/js/mensajes.js' %}"></script>
+<script src="{% static 'shared/js/mensajes.js' %}?v=4"></script>
 {% endblock %}

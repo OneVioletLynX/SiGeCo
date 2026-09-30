@@ -44,6 +44,9 @@ class MensajeListCreate(APIView):
         except ValueError:
             page = 1
             page_size = 10
+        # Mismo tope que Auditoría/Logs; el paginador ofrece como máximo 100
+        page = max(page, 1)
+        page_size = min(max(page_size, 1), 100)
 
         # 2. Queryset base
         qs = Mensaje.objects.all().order_by('-fecha_creacion')
@@ -57,6 +60,15 @@ class MensajeListCreate(APIView):
                 Q(titulo__icontains=search) |
                 Q(descripcion__icontains=search)
             )
+
+        # Orden pedido desde la grilla (click en el encabezado). Lista blanca:
+        # solo campos reales del modelo; Alumnos/Carreras/Envíos son calculados.
+        ORDEN_PERMITIDO = {'id', 'titulo', 'descripcion', 'tipo_envio', 'fecha_envio'}
+        ordering = request.GET.get('ordering', '').strip()
+        if ordering.lstrip('-') in ORDEN_PERMITIDO:
+            # desempate estable por id para que la paginación no repita/saltee filas
+            desempate = '-id' if ordering.startswith('-') else 'id'
+            qs = qs.order_by(ordering, desempate) if ordering.lstrip('-') != 'id' else qs.order_by(ordering)
 
         # 4. Paginación manual
         total = qs.count()

@@ -216,9 +216,9 @@ document.getElementById('btn-preview-destinatarios').addEventListener('click', a
         const data = await res.json();
 
         let resumen = `<strong>${data.total}</strong> destinatario(s) coinciden con los filtros.`;
-        if (data.sin_email > 0) resumen += ` <span class="warn">⚠ ${data.sin_email} sin ${contactoLabel.toLowerCase()} registrado.</span>`;
+        if (data.sin_email > 0) resumen += ` <span class="warn">${data.sin_email} sin ${contactoLabel.toLowerCase()} registrado.</span>`;
         if (typeof data.cupo_restante_hoy === 'number' && data.total > data.cupo_restante_hoy) {
-            resumen += ` <span class="warn">⚠ Cupo diario de correos: quedan ${data.cupo_restante_hoy} hoy — el resto se enviará automáticamente mañana.</span>`;
+            resumen += ` <span class="warn">Cupo diario de correos: quedan ${data.cupo_restante_hoy} hoy — el resto se enviará automáticamente mañana.</span>`;
         }
         resumenEl.innerHTML = resumen;
 
@@ -553,22 +553,41 @@ form.addEventListener('submit', async (e) => {
 const tbody = document.getElementById('mensajes-body');
 let cacheData = {};
 
+// Paginador global (shared/js/paginador.js), modo server-side
+const pager = crearPaginador(document.getElementById('paginador'), {
+    porPagina:    20,
+    etiqueta:     'mensajes',
+    claveStorage: 'mensajes',
+    embebido:     true,
+    onChange:     () => loadData(pager.pagina),
+});
+
+// Orden por columna (componente global shared/js/ordenador.js, modo manual):
+// la grilla pagina en el servidor, así que el orden lo aplica el backend.
+habilitarOrden(document.getElementById('tablaMensajes'), {
+    onOrden: (campo, asc) => {
+        appState.ordering = (asc ? '' : '-') + campo;
+        loadData(1);
+    },
+});
+
 async function loadData(page = 1) {
+    pager.irA(page);
     tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#999;">Cargando...</td></tr>';
     try {
         const url = new URL(API_BASE, window.location.origin);
         if (appState.filter) url.searchParams.set('tipo_envio', appState.filter);
         if (appState.search) url.searchParams.set('search', appState.search);
-        url.searchParams.set('page', page);
+        url.searchParams.set('page', pager.pagina);
+        url.searchParams.set('page_size', pager.porPagina);
+        if (appState.ordering) url.searchParams.set('ordering', appState.ordering);
 
         const res = await authFetch(url);
         const data = await res.json();
         renderTable(data.results || []);
 
-        appState.page = page;
-        document.getElementById('page-info').textContent = `Página ${page}`;
-        document.getElementById('btn-prev').disabled = page <= 1;
-        document.getElementById('btn-next').disabled = !data.next;
+        appState.page = pager.pagina;
+        pager.setTotal(data.count || 0);
         document.getElementById('mensajes-empty').style.display = (data.results || []).length ? 'none' : 'block';
     } catch (err) { console.error(err); }
 }
@@ -648,8 +667,6 @@ document.getElementById('filtro-tipo').addEventListener('change', e => { appStat
 let st;
 document.getElementById('search-input').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { appState.search = e.target.value.trim(); loadData(1); }, 400); });
 document.getElementById('btn-refresh').addEventListener('click', () => loadData(appState.page));
-document.getElementById('btn-prev').addEventListener('click', () => { if (appState.page > 1) loadData(appState.page - 1) });
-document.getElementById('btn-next').addEventListener('click', () => loadData(appState.page + 1));
 
 // Reenviar fallidos
 async function reenviarFallidos(id) {

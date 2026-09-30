@@ -260,10 +260,10 @@
       const btnGenerar = document.getElementById("btnGenerar");
 
       if (data.ya_generadas) {
-        estadoDiv.innerHTML = `<span class="tag-generadas">✓ Cuotas generadas</span>`;
+        estadoDiv.innerHTML = `<span class="tag-generadas">Cuotas generadas</span>`;
         if (btnGenerar) btnGenerar.textContent = "Regenerar cuotas";
       } else {
-        estadoDiv.innerHTML = `<span class="tag-pendiente">⚠ Cuotas no generadas aún</span>`;
+        estadoDiv.innerHTML = `<span class="tag-pendiente">Cuotas no generadas aún</span>`;
       }
     } catch (err) {
       console.error("Error cargando resumen:", err);
@@ -284,9 +284,12 @@
         if (!resp) return;
         const data = await resp.json();
         if (data.warning) {
-          msg.innerHTML = `<span style="color:#854d0e;">⚠ ${data.warning}</span>`;
+          msg.innerHTML = `<span style="color:#854d0e;">${data.warning}</span>`;
         } else {
-          msg.innerHTML = `<span style="color:#16a34a;">✓ ${data.generadas} cuotas generadas correctamente.</span>`;
+          const n = data.generadas, v = data.vencidas || 0;
+          const partes = [n === 1 ? "1 cuota generada" : `${n} cuotas generadas`];
+          if (v) partes.push(v === 1 ? "1 marcada como vencida" : `${v} marcadas como vencidas`);
+          msg.innerHTML = `<span style="color:#16a34a;">${partes.join(" · ")}.</span>`;
           await cargarResumen();
         }
       } catch {
