@@ -36,7 +36,7 @@ window.tryRefreshToken = async function () {
       if (!data.access) return false;
 
       localStorage.setItem("sigeco_access", data.access);
-      document.cookie = `sigeco_access=${data.access}; path=/`;
+      document.cookie = `sigeco_access=${data.access}; path=/; SameSite=Lax`;
       if (data.refresh) localStorage.setItem("sigeco_refresh", data.refresh);
       return true;
     } catch {

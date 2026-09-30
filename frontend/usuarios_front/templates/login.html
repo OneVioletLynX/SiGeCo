@@ -46,12 +46,63 @@
     <script>
     document.addEventListener("DOMContentLoaded", () => {
 
-        // Si ya hay token, renovar cookie y redirigir directo
+        // Si ya hay sesión guardada, volver a entrar sin pedir contraseña.
+        // El middleware del frontend manda acá con ?sesion=expirada (token
+        // vencido → se intenta renovar con el refresh) o ?sesion=invalida
+        // (token que no sirve → se descarta). Sin este manejo, un token
+        // inválido en localStorage generaba un bucle login ↔ inicio.
+        const params        = new URLSearchParams(window.location.search);
+        const motivoSesion  = params.get("sesion");
         const tokenGuardado = localStorage.getItem("sigeco_access");
-        if (tokenGuardado) {
-            document.cookie = `sigeco_access=${tokenGuardado}; path=/; SameSite=Lax`;
-            window.location.href = "http://127.0.0.1:8001/inicio/";
-            return;
+
+        function limpiarSesion() {
+            ["sigeco_access", "sigeco_refresh", "sigeco_rol", "sigeco_nombre", "sigeco_permisos"]
+                .forEach(k => localStorage.removeItem(k));
+            document.cookie = "sigeco_access=; path=/; max-age=0";
+        }
+        function entrarCon(token) {
+            document.cookie = `sigeco_access=${token}; path=/; SameSite=Lax`;
+            // Volver a la página donde estaba (solo rutas internas)
+            const destino = params.get("next");
+            window.location.href = destino && destino.startsWith("/") && !destino.startsWith("//")
+                ? destino
+                : "http://127.0.0.1:8001/inicio/";
+        }
+        function tokenVencido(token) {
+            try {
+                const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+                return !payload.exp || payload.exp * 1000 <= Date.now();
+            } catch { return true; }
+        }
+        async function renovar() {
+            const refresh = localStorage.getItem("sigeco_refresh");
+            if (!refresh) return null;
+            try {
+                const resp = await fetch("http://127.0.0.1:8000/api/token/refresh/", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ refresh }),
+                });
+                if (!resp.ok) return null;
+                const data = await resp.json();
+                if (!data.access) return null;
+                localStorage.setItem("sigeco_access", data.access);
+                if (data.refresh) localStorage.setItem("sigeco_refresh", data.refresh);
+                return data.access;
+            } catch { return null; }
+        }
+
+        if (motivoSesion === "invalida") {
+            limpiarSesion();
+        } else if (tokenGuardado) {
+            if (!tokenVencido(tokenGuardado) && motivoSesion !== "expirada") {
+                entrarCon(tokenGuardado);
+                return;
+            }
+            renovar().then(nuevo => {
+                if (nuevo) entrarCon(nuevo);
+                else limpiarSesion();
+            });
         }
 
         const form        = document.getElementById("loginForm");

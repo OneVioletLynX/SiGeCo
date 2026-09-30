@@ -6,19 +6,66 @@ from django.shortcuts import redirect
 RUTAS_PUBLICAS = ['/', '/login/', '/olvide-password/', '/restablecer-password/']
 
 
+def _redirigir_login(motivo, volver_a=None):
+    """Redirige al login borrando la cookie. `motivo` le dice al login qué
+    hacer con el token guardado en localStorage: 'expirada' → intenta
+    renovarlo con el refresh; 'invalida' → lo descarta (evita un bucle
+    login → página → login si el token guardado no sirve)."""
+    from urllib.parse import urlencode
+    params = {'sesion': motivo} if motivo else {}
+    if volver_a and motivo == 'expirada':
+        params['next'] = volver_a
+    resp = redirect('/' + (('?' + urlencode(params)) if params else ''))
+    resp.delete_cookie('sigeco_access', path='/')
+    return resp
+
+
+def decodificar_token(token):
+    """Valida firma y vencimiento del JWT (mismo SECRET_KEY que el backend).
+    Devuelve (payload, None) o (None, 'expirada' | 'invalida')."""
+    try:
+        return jwt.decode(token, settings.SECRET_KEY, algorithms=['HS256']), None
+    except jwt.ExpiredSignatureError:
+        return None, 'expirada'
+    except jwt.PyJWTError:
+        return None, 'invalida'
+
+
+def _sesion_vigente(payload):
+    """Respeta el "Forzar cierre de sesión" de Administración: si la versión
+    de sesión del token no coincide con la del usuario, el token ya no vale
+    (mismo chequeo que backend/authentication.py)."""
+    version = payload.get('sesion_version')
+    if version is None:
+        return True
+    try:
+        from backend.usuarios.models import Usuario
+        actual = Usuario.objects.filter(id=payload.get('usuario_id')).values_list('sesion_version', flat=True).first()
+    except Exception:
+        return True   # si no se puede consultar, no bloquear por esto
+    return actual is None or actual == version
+
+
 class TokenCookieMiddleware:
     """
-    Middleware del frontend que verifica la cookie sigeco_access
-    antes de servir cualquier página protegida.
+    Middleware del frontend que valida la cookie sigeco_access antes de
+    servir cualquier página protegida: firma, vencimiento y versión de sesión.
 
-    Si no hay cookie → redirige al login.
-    Esto protege las rutas incluso con JavaScript deshabilitado.
+    Antes solo chequeaba que la cookie EXISTIERA: cualquier valor inventado
+    (`sigeco_access=x`) alcanzaba para descargar el comprobante PDF de
+    cualquier pago o ver la ficha de un alumno (ambas vistas leen la base
+    directo, sin pasar por la API). Ver sigeco.md, análisis Cobros 2026-09-29.
+
+    El payload validado queda en `request.jwt_payload` (rol, permisos, etc.)
+    para que las vistas puedan chequear permisos por sección.
     """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        request.jwt_payload = None
+
         # Rutas públicas: login y raíz
         if request.path in RUTAS_PUBLICAS:
             return self.get_response(request)
@@ -27,12 +74,35 @@ class TokenCookieMiddleware:
         if request.path.startswith('/static/'):
             return self.get_response(request)
 
-        # Verificar cookie
         token = request.COOKIES.get('sigeco_access')
         if not token:
             return redirect('/')
 
+        payload, error = decodificar_token(token)
+        if error:
+            return _redirigir_login(error, request.get_full_path())
+        if not _sesion_vigente(payload):
+            return _redirigir_login('invalida')
+
+        request.jwt_payload = payload
         return self.get_response(request)
+
+
+def requiere_seccion(seccion):
+    """Decorador para vistas del frontend que devuelven datos directamente
+    (PDF, fichas): exige que el rol del token tenga permiso a la sección."""
+    from functools import wraps
+    from django.http import HttpResponseForbidden
+
+    def deco(vista):
+        @wraps(vista)
+        def envuelta(request, *args, **kwargs):
+            payload = getattr(request, 'jwt_payload', None) or {}
+            if seccion not in (payload.get('permisos') or []):
+                return HttpResponseForbidden("No tenés permiso para ver esto.")
+            return vista(request, *args, **kwargs)
+        return envuelta
+    return deco
 
 
 class AdminRouteMiddleware:

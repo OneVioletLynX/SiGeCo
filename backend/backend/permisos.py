@@ -26,8 +26,12 @@ PERMISOS_POR_ROL = {
 ENDPOINT_SECCION = {
     '/ctacte/registrar-pago/': 'cobros',   # ← solo esta ruta de ctacte es cobros
     '/ctacte/pagos/':          'cobros',
+    '/ctacte/pagos-detalle/':  'cobros',   # no lo cubría el prefijo '/ctacte/pagos/' (COORDINADOR leía importes)
     '/ctacte/pendientes/':     'cobros',
     '/ctacte/resumen-hoy/':    'cobros',
+    '/ctacte/cotizar-pago/':   'cobros',
+    '/ctacte/deudores/':       'cobros',
+    '/ctacte/generar-cuotas/': 'cobros',
     '/api/pago':               'cobros',
     '/api/alumnos':            'alumnos',
     '/api/carreras':           'carreras',

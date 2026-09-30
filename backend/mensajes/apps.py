@@ -19,7 +19,8 @@ class MensajesConfig(AppConfig):
         # EVITAR DUPLICADOS:
         # runserver inicia dos procesos (uno para vigilar cambios y otro para el servidor).
         # Solo queremos correr el hilo en el proceso principal del servidor ('RUN_MAIN' == 'true').
-        if os.environ.get('RUN_MAIN') == 'true':
+        from backend.procesos import debe_iniciar_hilos
+        if debe_iniciar_hilos():
             self.start_background_worker()
 
     def start_background_worker(self):
@@ -28,14 +29,14 @@ class MensajesConfig(AppConfig):
             # Importamos aquí dentro para evitar errores de "Apps no cargadas"
             from .mensajes_programados import procesar_envios_pendientes
 
-            logger.info("🤖 Robot de mensajería iniciado en segundo plano.")
+            logger.info("Robot de mensajería iniciado en segundo plano.")
 
             while True:
                 try:
                     # Ejecutar la lógica de envío
                     procesar_envios_pendientes()
                 except Exception as e:
-                    logger.error(f"❌ Error en el robot de mensajería: {e}")
+                    logger.error(f"Error en el robot de mensajería: {e}")
                 
                 # Esperar 60 segundos antes de la próxima revisión
                 time.sleep(60)
