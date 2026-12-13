@@ -48,6 +48,10 @@ class Valor(models.Model):
         decimal_places=2
     )
 
+    # CAR-25: quién cargó el precio (los anteriores a este campo no lo tienen)
+    registrado_por = models.CharField(max_length=150, null=True, blank=True)
+    registrado_por_usuario = models.IntegerField(null=True, blank=True)
+
     class Meta:
         db_table = "valores_valor"
         verbose_name = "Valor"

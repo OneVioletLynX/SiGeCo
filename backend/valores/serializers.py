@@ -23,6 +23,7 @@ class ValorSerializer(serializers.ModelSerializer):
             "id_concepto_nombre",
             "fecha_inicio",
             "fecha_fin",
-            "importe"
+            "importe",
+            "registrado_por",
         ]
         read_only_fields = ["id_valor"]
