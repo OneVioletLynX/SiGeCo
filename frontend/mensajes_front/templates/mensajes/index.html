@@ -1,304 +1,347 @@
 {% extends "shared/base.html" %}
 {% load static %}
-{% block title %}Gestión de Mensajes | SiGeCo{%endblock %}
+{% block title %}Mensajería{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/mensajes.css' %}" />
+<link rel="stylesheet" href="{% static 'shared/css/mensajes.css' %}?v=8" />
 {% endblock %}
 {% block content %}
+<div class="mensajes-page">
 
-<section class="layout-container">
-  <div class="main-content">
-
-    <aside class="sidebar">
-      <div class="sidebar-title">Buscador</div>
-      <div class="search-box">
-        <input type="text" id="search-input" placeholder="Buscar mensaje...">
-      </div>
-
-      <div class="sidebar-title">Acciones</div>
-      <button class="btn btn-ghost" id="btn-toggle-edit">
-        <span class="material-icons">edit</span>
-        Modo Edición
-      </button>
-
-      <button class="btn btn-ghost" id="btn-toggle-delete">
-        <span class="material-icons">delete</span>
-        Modo Eliminación
-      </button>
-
-      <button class="btn btn-ghost" id="btn-refresh">
-        <span class="material-icons">refresh</span>
-        Refrescar
-      </button>
-
-      <hr style="border:0; border-top:1px solid var(--border-color); margin:10px 0;">
-
-      <div class="sidebar-title">Filtrar por canal</div>
-      <select id="filtro-tipo">
-        <option value="">Todos los canales</option>
-        <option value="correo">Email</option>
-        <option value="whatsapp">WhatsApp</option>
-      </select>
-    </aside>
-
-    <div class="grid-wrapper">
-      <div class="table-card">
-        <div class="table-responsive">
-          <table id="tablaMensajes" data-orden="manual">
-            <thead>
-              <tr>
-                <th data-sort="id">ID</th>
-                <th data-sort="titulo">Título</th>
-                <th data-sort="descripcion">Descripción</th>
-                <th data-sort="tipo_envio">Canal</th>
-                <th data-sort="fecha_envio">Fecha</th>
-                <th>Alumnos</th>
-                <th>Carreras</th>
-                <th>Envíos</th>
-              </tr>
-            </thead>
-            <tbody id="mensajes-body"></tbody>
-          </table>
-        </div>
-
-        <div id="mensajes-empty" style="text-align:center; padding:60px; color:var(--text-muted); display:none;">
-          <span class="material-icons" style="font-size:48px; opacity:0.3;">mail_outline</span>
-          <p>No se encontraron mensajes.</p>
-        </div>
-
-        <div id="paginador"></div>
-      </div>
+  <header class="page-header">
+    <div>
+      <h1>Mensajería</h1>
+      <p class="contexto">Avisos a los alumnos por correo y por WhatsApp.</p>
     </div>
-  </div>
-
-  <button id="fab-btn" class="btn-fab" title="Nuevo Mensaje">
-    <span class="material-icons">add</span>
-  </button>
-</section>
-
-<div id="tipo-modal" class="modal">
-  <div class="modal-content" style="max-width: 500px; padding:0;">
-    <div class="modal-header">
-      <div class="modal-title">Nuevo Mensaje</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="closeTipoModal()">
-        <span class="material-icons">close</span>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnPlantillas">
+        <span class="material-icons">description</span> Plantillas
+      </button>
+      <button type="button" class="btn btn-secondary" id="btnAvisoDeuda">
+        <span class="material-icons">request_quote</span> Aviso de deuda
+      </button>
+      <button type="button" class="btn btn-primary" id="btnNuevoMensaje">
+        <span class="material-icons">add</span> Nuevo mensaje
       </button>
     </div>
-    <div class="modal-body">
-      <p style="text-align:center; color:var(--text-muted); margin-bottom:24px;">¿Cómo deseas enviar este mensaje?</p>
-      <div class="type-selector">
-        <div class="type-btn" id="btn-choice-instant">
-          <span class="material-icons" style="color:var(--color-warning);">bolt</span>
-          <span class="type-label">Instantáneo</span>
-          <span style="font-size:11px; color:var(--text-muted);">WhatsApp o Email</span>
-        </div>
-        <div class="type-btn" id="btn-choice-scheduled">
-          <span class="material-icons" style="color:var(--color-info);">schedule</span>
-          <span class="type-label">Programado</span>
-          <span style="font-size:11px; color:var(--text-muted);">Solo Email</span>
-        </div>
+  </header>
+
+  <!-- Lista blanca activa, tope diario de Gmail (los arma el JS con /mensajes/api/estado/) -->
+  <div id="avisosMensajeria" class="avisos-pantalla"></div>
+
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
+        <label for="buscarMensaje">Buscar</label>
+        <input type="search" id="buscarMensaje" class="form-control" placeholder="Asunto o texto del mensaje">
       </div>
+      <div class="field">
+        <label for="filtroCanal">Canal</label>
+        <select id="filtroCanal" class="form-control">
+          <option value="">Todos</option>
+          <option value="correo">Correo</option>
+          <option value="whatsapp">WhatsApp</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroEstado">Estado</label>
+        <select id="filtroEstado" class="form-control">
+          <option value="">Todos</option>
+          <option value="pendiente">Por enviar o programado</option>
+          <option value="procesando">Enviando</option>
+          <option value="enviado">Enviado</option>
+          <option value="parcial">Parcial</option>
+          <option value="fallido">Fallido</option>
+        </select>
+      </div>
+      <button type="button" id="btnLimpiarFiltros" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
-  </div>
+
+    <table id="tablaMensajes" data-orden="manual">
+      <thead>
+        <tr>
+          <th data-sort="fecha_envio" class="col-fecha">Fecha</th>
+          <th data-sort="titulo">Mensaje</th>
+          <th data-sort="tipo_envio" class="col-canal">Canal</th>
+          <th>Destinatarios</th>
+          <th data-sort="estado_envio" class="col-estado">Estado</th>
+          <th class="num col-envios">Envíos</th>
+          <th class="num col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="cuerpoMensajes"></tbody>
+    </table>
+    <div id="paginador"></div>
+  </section>
 </div>
 
-<div id="main-modal" class="modal">
-  <div class="modal-content">
+<!-- Menú de acciones de una fila (uno solo, se ubica junto al botón) -->
+<div id="menuMensaje" class="dropdown-menu hidden">
+  <button type="button" data-accion="envios"><span class="material-icons">groups</span> Ver destinatarios</button>
+  <button type="button" data-accion="lista-wa" id="menuListaWa"><span class="material-icons">send</span> Abrir la lista de WhatsApp</button>
+  <button type="button" data-accion="reenviar" id="menuReenviar"><span class="material-icons">refresh</span> Reintentar los fallidos</button>
+  <button type="button" data-accion="editar" id="menuEditar"><span class="material-icons">edit</span> Editar</button>
+  <button type="button" data-accion="eliminar" class="peligro"><span class="material-icons">delete</span> Eliminar</button>
+</div>
+
+<!-- Modal: nuevo / editar mensaje -->
+<div id="modalMensaje" class="modal">
+  <div class="modal-content con-partes ancho">
     <div class="modal-header">
-      <div class="modal-title" id="main-modal-title">Redactar Mensaje</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="closeMainModal()">
+      <h2 class="modal-title" id="tituloModalMensaje">Nuevo mensaje</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalMensaje" title="Cerrar" aria-label="Cerrar">
         <span class="material-icons">close</span>
       </button>
     </div>
 
-    <form id="mensaje-form" novalidate>
+    <form id="formMensaje" novalidate>
       <div class="modal-body">
-        <div class="form-error" id="form-error"></div>
+        <div class="aviso aviso-info" id="avisoForm" hidden></div>
+        <div class="aviso aviso-error" id="errorForm" hidden></div>
 
+        <p class="fieldset-title">Canal y envío</p>
         <div class="form-grid">
-          <div class="field form-col-full" id="container-titulo">
-            <label for="titulo">Asunto / Título</label>
-            <input id="titulo" name="titulo" type="text" required maxlength="200" placeholder="Ej: Aviso de Vencimiento">
-          </div>
-
           <div class="field">
-            <label for="tipo_envio">Canal de Envío</label>
-            <select id="tipo_envio" name="tipo_envio" required>
-              <option value="whatsapp">WhatsApp (Instantáneo)</option>
-              <option value="correo">Correo Electrónico</option>
-            </select>
+            <span class="field-label">Canal</span>
+            <div class="tabs-pill" id="tabsCanal" role="tablist" aria-label="Canal">
+              <button type="button" data-canal="whatsapp" role="tab"><span class="material-icons icono-tab">chat</span> WhatsApp</button>
+              <button type="button" data-canal="correo" role="tab"><span class="material-icons icono-tab">mail</span> Correo</button>
+            </div>
           </div>
-
-          <div class="field" id="container-fecha">
-            <label for="fecha_envio">Fecha Programada</label>
-            <input type="datetime-local" id="fecha_envio" name="fecha_envio">
+          <div class="field" id="campoCuando">
+            <span class="field-label">Cuándo</span>
+            <div class="tabs-pill" id="tabsCuando" role="tablist" aria-label="Cuándo">
+              <button type="button" data-cuando="ahora" role="tab">Ahora</button>
+              <button type="button" data-cuando="programado" role="tab">Programar</button>
+            </div>
           </div>
-
-          <div class="field form-col-full">
-            <label for="descripcion">Cuerpo del Mensaje</label>
-            <textarea id="descripcion" name="descripcion" placeholder="Escribe el contenido..." required></textarea>
+          <div class="field" id="campoFecha">
+            <label for="fechaEnvio">Fecha y hora <span class="required">*</span></label>
+            <input type="datetime-local" id="fechaEnvio" class="form-control">
+            <span class="error-msg" id="error-fechaEnvio"></span>
           </div>
+          <span class="helper span-2" id="ayudaCanal"></span>
+        </div>
 
-          <div class="field form-col-full">
-            <label>Alumnos Destinatarios</label>
+        <p class="fieldset-title">Destinatarios</p>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="input-alumnos">Alumnos elegidos</label>
             <div class="autocomplete-multi" id="ac-alumnos">
               <div class="chips" id="chips-alumnos"></div>
-              <input type="text" id="input-alumnos" placeholder="Buscar alumno..." autocomplete="off">
+              <input type="text" id="input-alumnos" placeholder="Buscar por apellido, nombre o DNI" autocomplete="off">
               <div class="suggestions-box" id="sugg-alumnos" style="display:none;"></div>
             </div>
           </div>
-
-          <div class="field form-col-full">
-            <label>Carreras Destinatarias</label>
+          <div class="field span-2">
+            <label for="input-carreras">Carreras</label>
             <div class="autocomplete-multi" id="ac-carreras">
               <div class="chips" id="chips-carreras"></div>
-              <input type="text" id="input-carreras" placeholder="Buscar carrera..." autocomplete="off">
+              <input type="text" id="input-carreras" placeholder="Buscar carrera (sus alumnos activos)" autocomplete="off">
               <div class="suggestions-box" id="sugg-carreras" style="display:none;"></div>
             </div>
           </div>
-
-          <div class="field form-col-full" id="container-filtros-adicionales">
-            <label>Filtros adicionales de destinatarios</label>
-            <div class="filtros-adicionales-row">
-              <label class="checkbox-inline">
-                <input type="checkbox" id="filtro-deudores"> Solo alumnos deudores
-              </label>
-              <label class="checkbox-inline">
-                <input type="checkbox" id="filtro-egresados"> Solo egresados
-              </label>
-              <div class="field field-anio">
-                <label for="filtro-ingresante-anio">Ingresantes del año</label>
-                <input type="number" id="filtro-ingresante-anio" placeholder="Ej: 2026" min="1900" max="2100">
-              </div>
+          <div class="field">
+            <span class="field-label">Solo algunos</span>
+            <div class="checks-columna">
+              <label class="check"><input type="checkbox" id="filtroDeudores"> <span>Alumnos con cuotas adeudadas</span></label>
+              <label class="check"><input type="checkbox" id="filtroEgresados"> <span>Egresados</span></label>
             </div>
+          </div>
+          <div class="field">
+            <label for="filtroIngresanteAnio">Ingresantes del año</label>
+            <input type="number" id="filtroIngresanteAnio" class="form-control" placeholder="Ej.: 2026" min="1900" max="2100">
+          </div>
+          <div class="field span-2">
+            <label for="input-localidades">Localidades</label>
             <div class="autocomplete-multi" id="ac-localidades">
               <div class="chips" id="chips-localidades"></div>
-              <input type="text" id="input-localidades" placeholder="Filtrar por localidad..." autocomplete="off">
+              <input type="text" id="input-localidades" placeholder="Buscar localidad" autocomplete="off">
               <div class="suggestions-box" id="sugg-localidades" style="display:none;"></div>
             </div>
           </div>
+          <span class="helper span-2">Los alumnos elegidos se suman al grupo. Las carreras, "Solo algunos", el año y las localidades se combinan entre sí: por ejemplo, los alumnos con cuotas adeudadas de una carrera.</span>
+          <span class="error-msg span-2 error-destinatarios" id="error-destinatarios"></span>
+        </div>
 
-          <div class="field form-col-full" id="container-plantilla">
-            <label for="plantilla_select">Plantilla de correo (opcional)</label>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <select id="plantilla_select" style="flex:1;">
-                <option value="">Sin plantilla (texto plano)</option>
-              </select>
-              <button type="button" class="btn btn-secondary" style="width:auto;" onclick="abrirGestionPlantillas()">
-                <span class="material-icons" style="font-size:18px;">tune</span>
-                Gestionar
-              </button>
-            </div>
+        <p class="fieldset-title">Mensaje</p>
+        <div class="form-grid">
+          <div class="field span-2" id="campoAsunto">
+            <label for="asunto">Asunto <span class="required">*</span></label>
+            <input type="text" id="asunto" class="form-control" maxlength="200" placeholder="Ej.: Aviso de vencimiento">
+            <span class="error-msg" id="error-asunto"></span>
           </div>
-
-          <div class="field form-col-full">
-            <button type="button" class="btn btn-secondary" id="btn-preview-destinatarios" style="width:auto;">
-              <span class="material-icons" style="font-size:18px;">groups</span>
-              Vista previa de destinatarios
+          <div class="field span-2" id="campoPlantilla">
+            <label for="plantilla">Plantilla de correo</label>
+            <select id="plantilla" class="form-control">
+              <option value="">Sin plantilla (texto simple)</option>
+            </select>
+            <span class="helper" id="ayudaPlantilla">La plantilla le da formato al correo; tu texto va donde la plantilla tiene el lugar para el mensaje.</span>
+          </div>
+          <div class="field span-2">
+            <label for="texto">Texto <span class="required">*</span></label>
+            <textarea id="texto" class="form-control texto-mensaje" placeholder="Escribí el mensaje"></textarea>
+            <div class="variables-fila">
+              <span class="helper">Datos de cada alumno para insertar:</span>
+              <div class="variables-botones" id="botonesVariables"></div>
+            </div>
+            <span class="error-msg" id="error-texto"></span>
+          </div>
+          <div class="field span-2" id="campoAdjuntos">
+            <span class="field-label">Archivos adjuntos</span>
+            <input type="file" id="inputAdjuntos" class="oculto" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+            <div class="adjuntos-lista" id="listaAdjuntos"></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAdjuntar">
+              <span class="material-icons">attach_file</span> Adjuntar archivo
             </button>
-            <div class="preview-destinatarios-box" id="preview-destinatarios-box" style="display:none;">
-              <div class="preview-destinatarios-resumen" id="preview-destinatarios-resumen"></div>
-              <div class="preview-destinatarios-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Alumno</th>
-                      <th id="preview-destinatarios-contacto-header">Email</th>
-                    </tr>
-                  </thead>
-                  <tbody id="preview-destinatarios-body"></tbody>
-                </table>
-              </div>
-            </div>
+            <span class="helper">PDF, JPG, PNG, Word o Excel. Hasta 5 archivos, 10 MB cada uno y 15 MB en total.</span>
+            <span class="error-msg" id="error-adjuntos"></span>
           </div>
         </div>
 
-        <div class="form-actions">
-          <button type="button" class="btn btn-secondary" onclick="closeMainModal()">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="btn-save">Guardar Mensaje</button>
+        <div id="bloqueDestinatarios" hidden>
+          <p class="fieldset-title">A quiénes les llega</p>
+          <div id="resumenDestinatarios"></div>
+          <table class="tabla-compacta">
+            <thead><tr><th>Alumno</th><th id="contactoDestinatarios">Email</th></tr></thead>
+            <tbody id="cuerpoDestinatarios"></tbody>
+          </table>
         </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="apoyo pie-apoyo">
+          <button type="button" class="btn btn-secondary" id="btnVerDestinatarios">
+            <span class="material-icons">groups</span> Ver destinatarios
+          </button>
+          <button type="button" class="btn btn-secondary" id="btnVerComoQueda">
+            <span class="material-icons">visibility</span> Ver cómo queda
+          </button>
+        </div>
+        <button type="button" class="btn btn-ghost" data-cerrar="modalMensaje">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btnGuardarMensaje">Enviar mensaje</button>
       </div>
     </form>
   </div>
 </div>
 
-<div id="plantillas-modal" class="modal">
-  <div class="modal-content" style="max-width: 720px;">
+<!-- Modal: confirmar el envío (design.md §9: resume qué va a pasar) -->
+<div id="modalConfirmarEnvio" class="modal">
+  <div class="modal-content con-partes">
     <div class="modal-header">
-      <div class="modal-title">Plantillas de correo</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="closePlantillasModal()">
+      <h2 class="modal-title" id="tituloConfirmarEnvio">Confirmar el envío</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalConfirmarEnvio" title="Cerrar" aria-label="Cerrar">
         <span class="material-icons">close</span>
       </button>
     </div>
-    <div class="modal-body">
-      <div class="table-card" style="margin-bottom:20px;">
-        <table>
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Asunto</th>
-              <th style="width:90px;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="plantillas-lista-body"></tbody>
-        </table>
-      </div>
-
-      <form id="plantilla-form">
-        <input type="hidden" id="plantilla-edit-id">
-        <div class="form-grid">
-          <div class="field">
-            <label for="plantilla-nombre">Nombre</label>
-            <input id="plantilla-nombre" type="text" required maxlength="100" placeholder="Ej: Aviso de deuda">
-          </div>
-          <div class="field">
-            <label for="plantilla-asunto">Asunto</label>
-            <input id="plantilla-asunto" type="text" required maxlength="255" placeholder="Ej: Aviso de deuda pendiente">
-          </div>
-          <div class="field form-col-full">
-            <label for="plantilla-cuerpo">Cuerpo HTML</label>
-            <textarea id="plantilla-cuerpo" required placeholder="&lt;p&gt;Hola {% templatetag openvariable %} nombre {% templatetag closevariable %}, deb&eacute;s ${% templatetag openvariable %} monto_adeudado {% templatetag closevariable %}&lt;/p&gt;" style="min-height:140px;"></textarea>
-            <span class="helper" style="font-size:0.75rem; color:var(--text-muted);">Variables disponibles (formato {% templatetag openvariable %} nombre {% templatetag closevariable %}): nombre, apellido, email, monto_adeudado. También podés usarlas en el Asunto.</span>
-          </div>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-secondary" id="btn-plantilla-cancelar-edicion" style="display:none;" onclick="cancelarEdicionPlantilla()">Cancelar edición</button>
-          <button type="submit" class="btn btn-primary" id="btn-plantilla-guardar">Crear plantilla</button>
-        </div>
-      </form>
+    <div class="modal-body" id="cuerpoConfirmarEnvio"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalConfirmarEnvio">Volver al mensaje</button>
+      <button type="button" class="btn btn-primary" id="btnConfirmarEnvio">Enviar</button>
     </div>
   </div>
 </div>
 
-<div id="envios-modal" class="modal">
-  <div class="modal-content" style="max-width: 600px;">
+<!-- Modal: cómo le llega a un alumno (MSJ-11) -->
+<div id="modalVistaPrevia" class="modal">
+  <div class="modal-content con-partes ancho">
     <div class="modal-header">
-      <div class="modal-title">Detalle de envíos</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="closeEnviosModal()">
+      <h2 class="modal-title">Cómo le llega</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalVistaPrevia" title="Cerrar" aria-label="Cerrar">
         <span class="material-icons">close</span>
       </button>
     </div>
     <div class="modal-body">
-      <div class="table-card">
-        <div class="table-responsive" style="max-height:400px; overflow-y:auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>Alumno</th>
-                <th>Email</th>
-                <th>Estado</th>
-                <th>Error</th>
-              </tr>
-            </thead>
-            <tbody id="envios-detalle-body"></tbody>
-          </table>
-        </div>
+      <div class="field">
+        <label for="alumnoVistaPrevia">Ver como</label>
+        <select id="alumnoVistaPrevia" class="form-control"></select>
+        <span class="helper">Los datos del alumno (nombre, deuda, carrera) cambian para cada destinatario.</span>
       </div>
+      <div id="contenidoVistaPrevia"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalVistaPrevia">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: destinatarios de un mensaje / lista de envío de WhatsApp -->
+<div id="modalEnvios" class="modal">
+  <div class="modal-content con-partes ancho">
+    <div class="modal-header">
+      <h2 class="modal-title" id="tituloEnvios">Destinatarios</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalEnvios" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="aviso aviso-info" id="ayudaEnvios" hidden></div>
+      <table class="tabla-compacta">
+        <thead>
+          <tr>
+            <th>Alumno</th>
+            <th id="contactoEnvios">Email</th>
+            <th>Estado</th>
+            <th class="num" id="accionEnvios">Detalle</th>
+          </tr>
+        </thead>
+        <tbody id="cuerpoEnvios"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalEnvios">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: plantillas de correo (MSJ-15; crear y cambiar, solo ADMIN) -->
+<div id="modalPlantillas" class="modal">
+  <div class="modal-content con-partes ancho">
+    <div class="modal-header">
+      <h2 class="modal-title">Plantillas de correo</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalPlantillas" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="helper">Una plantilla le da formato a los correos: encabezado, colores, firma. El texto de cada mensaje va donde dice <code>{% templatetag openvariable %} mensaje {% templatetag closevariable %}</code>.</p>
+      <table class="tabla-compacta">
+        <thead><tr><th>Nombre</th><th>Asunto</th><th>Texto del mensaje</th><th class="num">Acciones</th></tr></thead>
+        <tbody id="cuerpoPlantillas"></tbody>
+      </table>
+      <div class="aviso aviso-info" id="avisoPlantillasSoloAdmin" hidden>Solo un administrador puede crear o cambiar plantillas.</div>
+
+      <form id="formPlantilla" novalidate>
+        <input type="hidden" id="plantillaId">
+        <p class="fieldset-title" id="tituloFormPlantilla">Nueva plantilla</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="plantillaNombre">Nombre <span class="required">*</span></label>
+            <input type="text" id="plantillaNombre" class="form-control" maxlength="100" placeholder="Ej.: Aviso con logo">
+            <span class="error-msg" id="error-plantillaNombre"></span>
+          </div>
+          <div class="field">
+            <label for="plantillaAsunto">Asunto <span class="required">*</span></label>
+            <input type="text" id="plantillaAsunto" class="form-control" maxlength="255" placeholder="Ej.: Aviso para {% templatetag openvariable %} nombre {% templatetag closevariable %}">
+            <span class="error-msg" id="error-plantillaAsunto"></span>
+          </div>
+          <div class="field span-2">
+            <label for="plantillaCuerpo">Cuerpo en HTML <span class="required">*</span></label>
+            <textarea id="plantillaCuerpo" class="form-control plantilla-cuerpo" placeholder="&lt;p&gt;{% templatetag openvariable %} mensaje {% templatetag closevariable %}&lt;/p&gt;"></textarea>
+            <span class="helper">Incluí <code>{% templatetag openvariable %} mensaje {% templatetag closevariable %}</code> donde va el texto de cada mensaje; si no está, el texto va al final. También podés usar los datos del alumno, como <code>{% templatetag openvariable %} nombre {% templatetag closevariable %}</code> o <code>{% templatetag openvariable %} monto_adeudado {% templatetag closevariable %}</code>.</span>
+            <span class="error-msg" id="error-plantillaCuerpo"></span>
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost oculto" id="btnCancelarPlantilla">Cancelar edición</button>
+      <button type="button" class="btn btn-ghost" data-cerrar="modalPlantillas">Cerrar</button>
+      <button type="submit" form="formPlantilla" class="btn btn-primary" id="btnGuardarPlantilla">Crear plantilla</button>
     </div>
   </div>
 </div>
 
 {% endblock %}
 {% block extra_js %}
-<script src="{% static 'shared/js/mensajes.js' %}?v=4"></script>
+<script src="{% static 'shared/js/mensajes.js' %}?v=14"></script>
 {% endblock %}
