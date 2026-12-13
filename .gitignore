@@ -5,10 +5,12 @@ credentials.json
 # Logs locales de los servidores de desarrollo
 *.log
 
+# Archivos adjuntos de Mensajería (datos reales, no van al repo)
+/backend/adjuntos/
 
-# Copia temporal de requirements.txt (el original está en UTF-16, ver sigeco.md)
-backend/requirements_utf8.txt
+# Caché en archivos del backend (contadores de intentos de login)
+/backend/cache/
 
-# Notas/bitácora de contexto de trabajo (uso local, no se comparte en el repo)
+# Notas de trabajo locales (no se comparten en el repo)
 /sigeco.md
 /estilos.md

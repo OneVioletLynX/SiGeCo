@@ -1,45 +1,61 @@
 from django.http import JsonResponse
-from .permisos import tiene_permiso, seccion_desde_path
+from rest_framework.exceptions import APIException
 
-# Rutas de la API que son públicas (no requieren autenticación ni rol)
-RUTAS_API_PUBLICAS = [
-    '/usuarios/api/login/',
-    '/api/token/',
-]
+from .permisos import SECCION, clasificar, tiene_permiso
 
 
 class RolMiddleware:
     """
-    Middleware del backend que valida que el usuario autenticado
-    tenga permiso de acceder a la sección solicitada.
+    Control por rol de todas las rutas del backend, antes de llegar a la vista.
+    Niega por defecto: la ruta tiene que estar clasificada en
+    backend/permisos.py (sección, común o pública).
 
-    Se ejecuta después de la autenticación JWT — request.user
-    ya es un objeto Usuario con su rol cargado.
+    - Ruta sin clasificar: 403 para todos, con o sin login.
+    - Ruta de una sección: si trae un token válido y el rol no tiene esa
+      sección, 403. Así vale también para las vistas que definen sus propios
+      permisos y no pasan por TienePermisoRol.
+    - Sin token o con un token inválido se deja seguir: la vista exige el
+      login y responde 401.
+    - Comunes y públicas: siguen; la vista decide si pide login.
     """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        path = request.path
+        tipo, seccion = clasificar(request.path)
 
-        # Saltear rutas públicas y no-API
-        if path in RUTAS_API_PUBLICAS:
-            return self.get_response(request)
-
-        if not (path.startswith('/api/') or path.startswith('/ctacte/')):
-            return self.get_response(request)
-
-        # Si el usuario no está autenticado, DRF ya devuelve 401 antes
-        if not hasattr(request, 'user') or not request.user or not getattr(request.user, 'is_authenticated', False):
-            return self.get_response(request)
-
-        # Verificar permiso por sección
-        seccion = seccion_desde_path(path)
-        if seccion and not tiene_permiso(request.user.rol, seccion):
+        if tipo is None:
             return JsonResponse(
-                {"error": f"No tenés permiso para acceder a '{seccion}'."},
-                status=403
+                {"error": "Esta ruta no tiene permisos asignados."},
+                status=403,
             )
 
-        return self.get_response(request)
+        usuario = None
+        if tipo == SECCION:
+            usuario = self._usuario_del_token(request)
+            if usuario is not None and not tiene_permiso(getattr(usuario, 'rol', None), seccion):
+                return JsonResponse(
+                    {"error": f"No tenés permiso para acceder a '{seccion}'."},
+                    status=403,
+                )
+
+        # Quién hace el pedido, para el historial de estados de las cursadas
+        # (el modelo no conoce el request). Se limpia al terminar el pedido.
+        from carreras.historial import usuario_actual
+        marca = usuario_actual.set(usuario)
+        try:
+            return self.get_response(request)
+        finally:
+            usuario_actual.reset(marca)
+
+    @staticmethod
+    def _usuario_del_token(request):
+        # Import acá: la autenticación importa el modelo Usuario, que no está
+        # listo cuando Django carga los middlewares.
+        from .authentication import UsuarioJWTAuthentication
+        try:
+            resultado = UsuarioJWTAuthentication().authenticate(request)
+        except APIException:
+            return None
+        return resultado[0] if resultado else None

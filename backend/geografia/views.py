@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from .models import Provincia, Localidad
 from .serializers import ProvinciaSerializer, LocalidadSerializer
+from backend.parametros import id_de
 
 
 class ProvinciaList(APIView):
@@ -13,7 +14,7 @@ class ProvinciaList(APIView):
 
 class LocalidadPorProvincia(APIView):
     def get(self, request):
-        provincia_id = request.query_params.get("provincia")
+        provincia_id = id_de(request.query_params.get("provincia"), "provincia")
 
         if not provincia_id:
             return Response({"error": "Falta provincia"}, status=400)
