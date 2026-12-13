@@ -27,16 +27,34 @@ class MensajesConfig(AppConfig):
         # Definimos la tarea repetitiva
         def worker():
             # Importamos aquí dentro para evitar errores de "Apps no cargadas"
-            from .mensajes_programados import procesar_envios_pendientes
+            from .mensajes_programados import procesar_envios_pendientes, procesar_whatsapp_pendientes
 
             logger.info("Robot de mensajería iniciado en segundo plano.")
 
+            try:
+                from .mensajes_programados import recuperar_envios_interrumpidos
+                recuperar_envios_interrumpidos()
+            except Exception as e:
+                logger.error(f"No se pudieron recuperar los envíos interrumpidos: {e}")
+
+            vueltas = 0
             while True:
                 try:
                     # Ejecutar la lógica de envío
                     procesar_envios_pendientes()
+                    # WhatsApp solo sale solo si hay envío automático configurado
+                    procesar_whatsapp_pendientes()
                 except Exception as e:
                     logger.error(f"Error en el robot de mensajería: {e}")
+
+                # Una vez por hora: adjuntos subidos que nunca se usaron (MSJ-17)
+                if vueltas % 60 == 0:
+                    try:
+                        from .mensajes_programados import limpiar_adjuntos_huerfanos
+                        limpiar_adjuntos_huerfanos()
+                    except Exception as e:
+                        logger.error(f"No se pudieron limpiar los adjuntos sin usar: {e}")
+                vueltas += 1
                 
                 # Esperar 60 segundos antes de la próxima revisión
                 time.sleep(60)

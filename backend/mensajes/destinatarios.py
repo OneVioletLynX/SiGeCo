@@ -9,13 +9,15 @@ Combina 3 formas de elegir alumnos (union entre ellas):
    sobre ese mismo grupo (ej: "deudores de la carrera X").
 """
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db.models import Sum
 from django.utils import timezone
 from alumnos.models import Alumno
+from carreras import estados
 
-ID_ESTADO_ACTIVO = 1
-ID_ESTADO_FINALIZADO = 4
+ID_ESTADO_ACTIVO = estados.ACTIVO
+ID_ESTADO_FINALIZADO = estados.FINALIZADO
 ESTADOS_CUOTA_DEUDA = [2, 3, 4]  # Pendiente, Vencida, Parcial (ctacte.constantes.ESTADOS_DEUDA)
 
 LIMITE_CORREOS_DIARIO = 500  # cupo de una cuenta Gmail personal (SMTP)
@@ -65,6 +67,50 @@ def monto_adeudado(alumno):
         total=Sum('importe'), pagado=Sum('importe_pagado')
     )
     return (r['total'] or 0) - (r['pagado'] or 0)
+
+
+def formatear_monto(valor):
+    """Importe como se escribe acá: 1.000 / 12.500,50 (sin decimales si son ,00)."""
+    valor = Decimal(valor or 0).quantize(Decimal('0.01'))
+    entero, _, decimales = f"{valor:,.2f}".partition('.')
+    entero = entero.replace(',', '.')
+    return entero if decimales == '00' else f"{entero},{decimales}"
+
+
+def formatear_importe(valor):
+    """Importe con el formato del sistema (design.md §12): $ 80.000,00."""
+    valor = Decimal(valor or 0).quantize(Decimal('0.01'))
+    entero, _, decimales = f"{valor:,.2f}".partition('.')
+    return f"$ {entero.replace(',', '.')},{decimales}"
+
+
+def cuotas_en_deuda(alumno):
+    """Cuotas que debe el alumno, de la más vieja a la más nueva (el orden en
+    que se cobran), con el mes ya resuelto."""
+    from ctacte.constantes import clave_orden
+    cuotas = list(alumno.cuotas.filter(estado_id__in=ESTADOS_CUOTA_DEUDA).select_related('mes'))
+    cuotas.sort(key=lambda c: clave_orden(c.anio, c.mes_id))
+    return cuotas
+
+
+def texto_cuotas_adeudadas(cuotas):
+    """'Inscripción 2026, Marzo 2026 y Abril 2026' (vacío si no debe nada)."""
+    from ctacte.constantes import nombre_mes
+    nombres = [f"{nombre_mes(c.mes_id, c.mes.descripcion)} {c.anio}" for c in cuotas]
+    if len(nombres) <= 1:
+        return ''.join(nombres)
+    return f"{', '.join(nombres[:-1])} y {nombres[-1]}"
+
+
+def texto_vencimiento(cuotas):
+    """Vencimiento de la cuota más vieja que debe (la primera que se cobra),
+    como 10/03/2026. Vacío si no debe nada o si solo debe la inscripción."""
+    from ctacte.constantes import vencimiento_de
+    for c in cuotas:
+        venc = vencimiento_de(c)
+        if venc:
+            return venc.strftime('%d/%m/%Y')
+    return ''
 
 
 def correos_enviados_hoy():

@@ -1,4 +1,6 @@
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from alumnos.models import Alumno
 from carreras.models import Carrera
 
@@ -7,7 +9,7 @@ class PlantillaEmail(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
     asunto = models.CharField(max_length=255)
     cuerpo_html = models.TextField(
-        help_text="HTML con placeholders tipo {{ nombre }}, {{ apellido }}, {{ carrera }}, {{ monto_adeudado }}"
+        help_text="HTML con variables (ver mensajes_programados.VARIABLES) y {{ mensaje }}"
     )
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
@@ -34,7 +36,7 @@ class Mensaje(models.Model):
     ]
 
     titulo = models.CharField(max_length=255)
-    descripcion = models.CharField(max_length=255)
+    descripcion = models.TextField()
     fecha_envio = models.DateTimeField(null=True, blank=True)
     tipo_envio = models.CharField(max_length=20, choices=TIPO_ENVIO_CHOICES)
 
@@ -81,6 +83,8 @@ class Mensaje(models.Model):
 class MensajeEnvio(models.Model):
     ESTADO_CHOICES = [
         ('pendiente', 'Pendiente'),
+        # Tomado por un proceso de envío: evita que dos procesos manden el mismo correo.
+        ('procesando', 'Procesando'),
         ('enviado', 'Enviado'),
         ('fallido', 'Fallido'),
     ]
@@ -97,7 +101,10 @@ class MensajeEnvio(models.Model):
         blank=True,
         related_name='mensajes_envios'
     )
-    email = models.EmailField()
+    # Contacto al momento de crear el envío, según el canal del mensaje:
+    # email para correo, número completo (549 + área + número) para WhatsApp.
+    email = models.EmailField(blank=True, default='')
+    telefono = models.CharField(max_length=20, blank=True, default='')
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='pendiente')
     error = models.TextField(null=True, blank=True)
     intentos = models.PositiveSmallIntegerField(default=0)
@@ -110,4 +117,66 @@ class MensajeEnvio(models.Model):
         ]
 
     def __str__(self):
-        return f"Mensaje #{self.mensaje_id} -> {self.email} ({self.estado})"
+        return f"Mensaje #{self.mensaje_id} -> {self.email or self.telefono} ({self.estado})"
+
+
+class MensajeAdjunto(models.Model):
+    """
+    Archivo adjunto a un correo (MSJ-17). Se sube antes de guardar el mensaje
+    (queda sin mensaje) y se vincula al crearlo o editarlo. Los que quedan sin
+    vincular más de un día los borra el robot de Mensajería.
+    """
+    mensaje = models.ForeignKey(
+        Mensaje,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='adjuntos'
+    )
+    archivo = models.FileField(upload_to='mensajes/%Y/%m/')
+    nombre = models.CharField(max_length=255)
+    tamanio = models.PositiveIntegerField(default=0)
+    tipo = models.CharField(max_length=100, blank=True, default='')
+    subido_por_id = models.IntegerField(null=True, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'mensajes_adjunto'
+        ordering = ['id']
+
+    def __str__(self):
+        return self.nombre
+
+
+class BajaMensajeria(models.Model):
+    """
+    Alumno que no recibe mensajes de Mensajería (MSJ-18). Lo pide el alumno
+    con el enlace del pie del correo, o lo carga el personal desde la ficha.
+    No afecta los comprobantes de pago que se mandan desde Cobros.
+    """
+    ORIGEN_CHOICES = [
+        ('alumno', 'Lo pidió el alumno desde el correo'),
+        ('personal', 'Lo cargó el personal'),
+    ]
+
+    alumno = models.OneToOneField(
+        Alumno,
+        on_delete=models.CASCADE,
+        related_name='baja_mensajeria'
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+    origen = models.CharField(max_length=20, choices=ORIGEN_CHOICES)
+    registrado_por = models.CharField(max_length=200, blank=True, default='')
+
+    class Meta:
+        db_table = 'mensajes_baja'
+
+    def __str__(self):
+        return f"Baja de mensajería: alumno #{self.alumno_id}"
+
+
+@receiver(post_delete, sender=MensajeAdjunto)
+def _borrar_archivo_del_adjunto(sender, instance, **kwargs):
+    """Al borrar el adjunto (o su mensaje) se borra también el archivo."""
+    if instance.archivo:
+        instance.archivo.delete(save=False)
