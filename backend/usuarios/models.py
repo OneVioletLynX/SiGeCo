@@ -40,6 +40,11 @@ class Usuario(models.Model):
     # sesión vieja automáticamente.
     sesion_version = models.PositiveIntegerField(default=1)
 
+    # ADM-10/21: los usuarios no se borran, se desactivan (sus acciones siguen
+    # en la auditoría con su id). Un usuario inactivo no puede entrar.
+    activo         = models.BooleanField(default=True)
+    ultimo_ingreso = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         db_table            = 'usuarios_usuario'
         managed             = False
@@ -64,4 +69,4 @@ class Usuario(models.Model):
 
     @property
     def is_active(self):
-        return True
+        return self.activo

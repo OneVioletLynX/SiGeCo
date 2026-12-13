@@ -18,6 +18,11 @@ class ConfigInstituto(models.Model):
     sitio_web      = models.CharField(max_length=200, blank=True, null=True)
     direccion      = models.CharField(max_length=255, blank=True, null=True)
 
+    # Logo (ADM-27): la imagen va en la base; se sirve en /config/logo/.
+    logo             = models.BinaryField(blank=True, null=True)
+    logo_tipo        = models.CharField(max_length=20, blank=True, null=True)
+    logo_actualizado = models.DateTimeField(blank=True, null=True)
+
     creado         = models.DateTimeField(default=timezone.now)
     actualizado    = models.DateTimeField(default=timezone.now)
 

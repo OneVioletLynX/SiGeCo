@@ -42,4 +42,7 @@ def validar_token(token: str):
     if usuario.password_hash[-16:] != payload.get("h"):
         return None
 
+    if not usuario.activo:
+        return None
+
     return usuario
