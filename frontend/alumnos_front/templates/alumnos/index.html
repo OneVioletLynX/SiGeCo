@@ -4,86 +4,149 @@
 {% block title %}Alumnos{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/alumnos_listado.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="alumnos-page">
 
-    <div class="form-header">
-        <h1>Alumnos</h1>
+  <header class="page-header">
+    <div>
+      <h1>Alumnos</h1>
+      <p class="contexto">Alumnos del instituto con sus carreras. Hacé clic en uno para ver su ficha.</p>
     </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExportarAlumnos" title="Descarga en Excel los alumnos del filtro actual">
+        <span class="material-icons">download</span> Exportar
+      </button>
+      <button type="button" class="btn btn-secondary" id="btnImportarAlumnos" title="Alta de muchos alumnos desde la plantilla de Excel">
+        <span class="material-icons">upload_file</span> Importar
+      </button>
+      <button type="button" class="btn btn-secondary" id="btnCambioMasivo" title="Egresar, dar de baja o pasar a activo a un grupo de alumnos de una carrera">
+        <span class="material-icons">groups</span> Cambio masivo
+      </button>
+      <a href="{% url 'alumnos_front:alumno_nuevo' %}" class="btn btn-primary">
+        <span class="material-icons">add</span> Nuevo alumno
+      </a>
+    </div>
+  </header>
 
-    <div class="filter-container" style="justify-content: space-between;">
-        <div class="filter-container" style="margin-bottom:0;">
-            <div>
-                <label for="buscadorAlumno">Buscar</label>
-                <input type="text" id="buscadorAlumno" class="form-control" placeholder="Nombre o apellido">
-            </div>
-            <div>
-                <label for="filtroEstado">Estado</label>
-                <select id="filtroEstado" class="form-select filtro">
-                    <option value="all">Todos</option>
-                </select>
-            </div>
-            <div>
-                <label for="filtroCarrera">Carrera</label>
-                <select id="filtroCarrera" class="form-select filtro">
-                    <option value="all">Todas</option>
-                </select>
-            </div>
-        </div>
-        <a href="{% url 'alumnos_front:alumno_nuevo' %}" class="button-predeterminado" style="align-self:flex-end;">
-            <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
-            Nuevo Alumno
-        </a>
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
+        <label for="buscadorAlumno">Buscar</label>
+        <input type="search" id="buscadorAlumno" class="form-control" placeholder="Apellido, nombre, DNI, legajo o correo">
+      </div>
+      <div class="field">
+        <label for="filtroEstado">Estado</label>
+        <select id="filtroEstado" class="form-control">
+          <option value="all">Todos</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroCarrera">Carrera</label>
+        <select id="filtroCarrera" class="form-control">
+          <option value="all">Todas</option>
+        </select>
+      </div>
+      <button type="button" id="btnLimpiarFiltros" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
 
     <table id="tablaAlumnos" data-orden="manual">
-        <thead>
-            <tr>
-                <th style="width:48px;"></th>
-                <th class="sortable" data-sort="nombre">Apellido y Nombre<span class="material-icons sort-icon">unfold_more</span></th>
-                <th class="sortable" data-sort="carrera">Carrera<span class="material-icons sort-icon">unfold_more</span></th>
-                <th class="sortable" data-sort="estado">Estado<span class="material-icons sort-icon">unfold_more</span></th>
-                <th class="acciones-col">Acciones</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
+      <thead>
+        <tr>
+          <th data-sort="nombre">Alumno</th>
+          <th class="col-secundaria">Contacto</th>
+          <th data-sort="carrera">Carrera</th>
+          <th data-sort="ingreso" class="num col-secundaria">Ingreso</th>
+          <th data-sort="estado">Estado</th>
+          <th data-sort="deuda" class="num col-deuda oculto" title="Saldo de las cuotas vencidas, sin recargo">Deuda vencida</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
     </table>
-
     <div id="paginador"></div>
+  </section>
 
 </div>
 
-<!-- MODAL AGREGAR CARRERA -->
-<div id="agregar-carrera-modal" class="modal">
-  <div class="modal-content">
-    <h3>Agregar carrera</h3>
-    <p class="modal-subtitulo" id="ac-alumno-nombre"></p>
-    <div class="carreras-actuales">
-      <h4>Carreras actuales</h4>
-      <div id="ac-carreras-actuales-lista"></div>
-    </div>
-    <div class="agregar-carrera-section">
-      <div class="agregar-carrera-row">
-        <select id="ac-nueva-carrera-select">
-          <option value="" disabled selected>Seleccionar carrera</option>
-        </select>
-        <select id="ac-nueva-carrera-anio">
-          <option value="" disabled selected>Año de ingreso</option>
-        </select>
+<!-- Modal: importar alumnos desde Excel (ALU-25) -->
+<div class="modal" id="modalImportar" role="dialog" aria-modal="true" aria-labelledby="importarTitulo" style="display:none">
+  <div class="modal-content con-partes ancho">
+    <div class="modal-header"><h2 class="modal-title" id="importarTitulo">Importar alumnos desde Excel</h2></div>
+    <div class="modal-body">
+      <ol class="pasos">
+        <li>
+          Descargá la plantilla, completá un alumno por fila y guardala.
+          <button type="button" class="btn btn-secondary btn-sm" id="btnPlantilla"><span class="material-icons">download</span> Descargar la plantilla</button>
+        </li>
+        <li>Elegí el archivo y revisalo: antes de grabar se ve qué filas tienen errores. Se importan solo las filas correctas.</li>
+      </ol>
+      <div class="field">
+        <label for="archivoImportar">Archivo (.xlsx, hasta 2 MB)</label>
+        <input type="file" id="archivoImportar" class="form-control" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <span class="error-msg" id="error-archivoImportar"></span>
       </div>
-      <div id="ac-msg" class="modal-msg"></div>
+      <div id="importarPrevia"></div>
     </div>
-    <div class="modal-buttons">
-      <button class="btn-modal-secundario" id="ac-cerrar-btn">Cancelar</button>
-      <button class="btn-modal-primario" id="ac-agregar-btn">Agregar carrera</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarImportar">Cancelar</button>
+      <button type="button" class="btn btn-secondary" id="btnRevisarImportar">Revisar archivo</button>
+      <button type="button" class="btn btn-primary" id="btnConfirmarImportar" disabled>Importar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Menú de acciones de una fila (uno solo, se ubica junto al botón) -->
+<div id="menuAlumno" class="dropdown-menu hidden">
+  <button type="button" data-accion="ficha"><span class="material-icons">person</span> Ver ficha</button>
+  <button type="button" data-accion="cobros"><span class="material-icons">payments</span> Ir a cobros</button>
+  <button type="button" data-accion="editar"><span class="material-icons">edit</span> Editar datos</button>
+  <button type="button" data-accion="carrera"><span class="material-icons">school</span> Agregar carrera</button>
+  <button type="button" data-accion="baja" class="peligro" id="menuAlumnoBaja"><span class="material-icons">block</span> Dar de baja</button>
+  <button type="button" data-accion="reactivar" id="menuAlumnoReactivar"><span class="material-icons">check_circle</span> Reactivar</button>
+</div>
+
+<!-- Modal: agregar carrera -->
+<div id="agregar-carrera-modal" class="modal">
+  <div class="modal-content con-partes">
+    <div class="modal-header">
+      <h2 class="modal-title">Agregar carrera</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar-ac title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="helper" id="ac-alumno-nombre"></p>
+      <p class="fieldset-title">Carreras actuales</p>
+      <div id="ac-carreras-actuales-lista"></div>
+      <p class="fieldset-title">Carrera nueva</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="ac-nueva-carrera-select">Carrera <span class="required">*</span></label>
+          <select id="ac-nueva-carrera-select" class="form-control">
+            <option value="" disabled selected>Elegir…</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ac-nueva-carrera-anio">Año de ingreso <span class="required">*</span></label>
+          <select id="ac-nueva-carrera-anio" class="form-control">
+            <option value="" disabled selected>Elegir…</option>
+          </select>
+        </div>
+      </div>
+      <div id="ac-msg" class="aviso aviso-error" hidden></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar-ac>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="ac-agregar-btn">Agregar carrera</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/alumnos.js' %}?v=9"></script>
+<script src="{% static 'shared/js/cambio-estado.js' %}?v=3"></script>
+<script src="{% static 'shared/js/alumnos.js' %}?v=25"></script>
 {% endblock %}

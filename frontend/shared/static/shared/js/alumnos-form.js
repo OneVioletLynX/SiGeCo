@@ -2,7 +2,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (!window.getToken()) { window.logout(); return; }
 
-  const API               = "http://127.0.0.1:8000/api";
+  const API               = window.API_BASE + "/api";
   const PROVINCIA_DEFAULT = 14;
   const LOCALIDAD_DEFAULT = 3622;
 
@@ -20,68 +20,27 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   let alumnoEditando = null;
 
-  // Título y botón volver
+  // Títulos según el modo
   if (modoEditar) {
-    const h1 = document.getElementById("formTitulo");
-    if (h1) h1.textContent = "Editar Alumno";
+    document.getElementById("formTitulo").textContent = "Editar alumno";
+    document.getElementById("formContexto").innerHTML =
+      'Los campos con <span class="required">*</span> son obligatorios. La carrera se agrega o se quita abajo, en Datos académicos.';
+    document.title = "Editar alumno | Alumnos";
+    document.getElementById("btnGuardar").textContent = "Guardar cambios";
+    document.getElementById("btnCancelar").href = `/alumnos/${editarId}/`;
   }
-  document.getElementById("btnVolver")?.addEventListener("click", () => {
-    if (history.length > 1) history.back();
-    else window.location.href = "/alumnos/alumnos/";
-  });
 
-  // ===========================
-  // WIZARD (pasos del formulario)
-  // ===========================
-  // En modo edición el paso Académico muestra el legajo (editable) y las
-  // carreras que cursa (solo lectura). Los campos de carrera/año del alta se
-  // sacan del DOM: cambiar la carrera desde acá borraría la cursada vieja
-  // (ver AlumnoSerializer.update) y un alumno puede cursar varias.
+  // En modo edición, Datos académicos muestra el legajo (editable) y las
+  // carreras que cursa. Los campos de carrera/año del alta se sacan del DOM:
+  // cambiar la carrera desde acá borraría la cursada vieja (ver
+  // AlumnoSerializer.update) y un alumno puede cursar varias.
   if (modoEditar) {
-    document.querySelectorAll("#pasoAcademico .solo-alta").forEach(el => el.remove());
+    document.querySelectorAll(".solo-alta").forEach(el => el.remove());
     document.getElementById("academicoEdicion").hidden = false;
+    document.getElementById("ayudaLegajo")?.remove();
     // Al editar, la altura no es obligatoria: se saca el asterisco del label
     document.getElementById("requiredNumero")?.remove();
   }
-
-  const pasos   = Array.from(form.querySelectorAll(".form-step"));
-  const stepper = Array.from(document.querySelectorAll(".form-stepper-step"));
-  const btnAtras     = document.getElementById("btnAtras");
-  const btnSiguiente = document.getElementById("btnSiguiente");
-
-  const CAMPOS_POR_PASO = [
-    ["nombre", "apellido", "dni", "cuit", "fecha_nacimiento", "genero"],
-    ["provincia", "ciudad", "direccion", "numero", "departamento", "piso", "prefijo", "telefono", "email"],
-    ["legajo", "id_carrera", "anio_ingreso"],
-  ];
-
-  let pasoActual = 0;
-
-  function irAPaso(indice) {
-    pasos.forEach((p, i) => p.classList.toggle("active", i === indice));
-    stepper.forEach((s, i) => {
-      s.classList.toggle("active", i === indice);
-      s.classList.toggle("done", i < indice);
-    });
-    pasoActual = indice;
-
-    if (btnAtras) btnAtras.style.display = indice === 0 ? "none" : "";
-    const esUltimoPaso = indice === pasos.length - 1;
-    if (btnSiguiente) btnSiguiente.style.display = esUltimoPaso ? "none" : "";
-    if (btnGuardar)   btnGuardar.style.display   = esUltimoPaso ? "" : "none";
-
-    form.closest(".form-page")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  btnAtras?.addEventListener("click", () => {
-    if (pasoActual > 0) irAPaso(pasoActual - 1);
-  });
-
-  btnSiguiente?.addEventListener("click", () => {
-    if (validarPaso(CAMPOS_POR_PASO[pasoActual] || [])) {
-      irAPaso(pasoActual + 1);
-    }
-  });
 
   // ===========================
   // LIMPIAR ERRORES EN TIEMPO REAL
@@ -97,7 +56,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         case "dni":      if (/^[0-9]{8}$/.test(value))     limpiarErrorCampo("dni");      break;
         case "email":    if (/^\S+@\S+\.\S+$/.test(value)) limpiarErrorCampo("email");    break;
         case "prefijo":  if (/^[0-9]{2,5}$/.test(value))   limpiarErrorCampo("prefijo");  break;
-        case "telefono": if (/^[0-9]{6,15}$/.test(value))  limpiarErrorCampo("telefono"); break;
+        case "telefono": if (/^[1-9][0-9]{5,7}$/.test(value)) limpiarErrorCampo("telefono"); break;
         default:         if (value !== "")                  limpiarErrorCampo(name);       break;
       }
     });
@@ -107,14 +66,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   // BLUR VALIDATION
   // ===========================
   const blurRules = [
-    { name: "nombre",           test: v => v.length >= 2,                         msg: "Ingresá el nombre" },
-    { name: "apellido",         test: v => v.length >= 2,                         msg: "Ingresá el apellido" },
-    { name: "cuit",             test: v => /^[0-9]{11}$/.test(v),               msg: "Debe tener 11 dígitos sin guiones" },
-    { name: "fecha_nacimiento", test: v => v !== "" && new Date(v) < new Date(),  msg: "Fecha inválida" },
-    { name: "direccion",        test: v => v.length >= 2,                         msg: "Ingresá la dirección" },
-    { name: "numero",           test: v => /^[0-9]+$/.test(v),                   msg: "Solo números" },
-    { name: "prefijo",          test: v => /^[0-9]{2,5}$/.test(v),              msg: "Prefijo inválido (2-5 dígitos)" },
-    { name: "telefono",         test: v => /^[0-9]{6,10}$/.test(v),             msg: "Teléfono inválido" },
+    { name: "nombre",           test: v => v.length >= 2,                         msg: "Escribí el nombre (al menos 2 letras)." },
+    { name: "apellido",         test: v => v.length >= 2,                         msg: "Escribí el apellido (al menos 2 letras)." },
+    { name: "cuit",             test: v => /^[0-9]{11}$/.test(v),               msg: "El CUIT tiene 11 dígitos, sin guiones." },
+    { name: "fecha_nacimiento", test: v => v !== "" && new Date(v) < new Date(),  msg: "Elegí una fecha anterior a hoy." },
+    { name: "direccion",        test: v => v.length >= 2,                         msg: "Escribí la calle (al menos 2 letras)." },
+    { name: "numero",           test: v => /^[0-9]+$/.test(v),                   msg: "La altura va solo con números." },
+    { name: "prefijo",          test: v => /^[1-9][0-9]{1,3}$/.test(v),         msg: "La característica va sin el 0: de 2 a 4 dígitos." },
+    { name: "telefono",         test: v => /^[1-9][0-9]{5,7}$/.test(v),         msg: "El celular va sin la característica ni el 15: de 6 a 8 dígitos, sin 0 adelante." },
   ];
 
   blurRules.forEach(({ name, test, msg }) => {
@@ -125,14 +84,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (value === "" && CAMPOS_OPCIONALES.includes(name)) {
         limpiarErrorCampo(name);
       } else if (value === "") {
-        setError(name, "Campo obligatorio");
+        setError(name, "Completá este campo.");
       } else if (!test(value)) {
         setError(name, msg);
       } else {
         limpiarErrorCampo(name);
       }
     });
-    input.addEventListener("focus", () => limpiarErrorCampo(name));
+    // El error se borra al escribir, no al entrar: al guardar, el foco va al primer campo con error
+    // y el mensaje tiene que seguir a la vista.
+    input.addEventListener("input", () => limpiarErrorCampo(name));
+  });
+
+  // Un select con error (carrera, año de ingreso…) lo borra al elegir una opción
+  form.querySelectorAll("select[name]").forEach(sel => {
+    sel.addEventListener("change", () => { if (sel.value) limpiarErrorCampo(sel.name); });
   });
 
   // ===========================
@@ -145,7 +111,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!previewTel) return;
     const pre = (prefijoInp?.value || "").trim();
     const tel = (telefonoInp?.value || "").trim();
-    previewTel.textContent = (pre && tel) ? `(${pre}) ${tel}` : "ejemplo: 641684";
+    previewTel.textContent = (pre && tel) ? `Va a quedar así: (${pre}) ${tel}.` : "Sin la característica ni el 15.";
   }
   prefijoInp?.addEventListener("input",  actualizarPreviewTel);
   telefonoInp?.addEventListener("input", actualizarPreviewTel);
@@ -167,19 +133,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   function mostrarBannerBorrador(data) {
     const banner = document.createElement("div");
     banner.id = "draft-banner";
-    banner.style.cssText = [
-      "background:var(--color-warning-light)", "border:1px solid var(--color-warning)", "border-radius:8px",
-      "padding:10px 16px", "margin-bottom:1rem", "display:flex",
-      "align-items:center", "justify-content:space-between",
-      "font-size:0.875rem", "color:var(--color-warning-dark)",
-    ].join(";");
+    banner.className = "aviso aviso-info";
     banner.innerHTML = `
-      <span>Hay un borrador guardado. ¿Querés restaurarlo?</span>
-      <div style="display:flex;gap:8px;">
-        <button type="button" id="draft-restaurar" style="background:var(--color-warning);color:#fff;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;font-weight:700;font-size:0.82rem;">Restaurar</button>
-        <button type="button" id="draft-descartar" style="background:transparent;border:none;color:var(--color-warning-dark);cursor:pointer;font-size:0.82rem;text-decoration:underline;">Descartar</button>
-      </div>`;
-    form.insertBefore(banner, form.firstChild);
+      <span><strong>Hay un borrador guardado.</strong> Es lo que quedó cargado la última vez sin guardar.</span>
+      <span class="aviso-accion">
+        <button type="button" class="btn btn-ghost btn-sm" id="draft-descartar">Descartar</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="draft-restaurar">Restaurar</button>
+      </span>`;
+    form.insertBefore(banner, form.firstElementChild?.nextElementSibling || form.firstChild);
 
     document.getElementById("draft-restaurar").addEventListener("click", () => {
       Object.entries(data).forEach(([name, value]) => {
@@ -239,7 +200,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       : document.querySelector('[name="anio_ingreso"]');
     if (!select) return;
     const anioActual = new Date().getFullYear();
-    let opts = '<option value="" disabled hidden></option>';
+    let opts = '<option value="" disabled hidden selected>Elegir…</option>';
     for (let y = anioActual - 6; y <= anioActual + 1; y++) {
       opts += `<option value="${y}">${y}</option>`;
     }
@@ -250,7 +211,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ===========================
   // PROVINCIAS Y LOCALIDADES
   // ===========================
-  async function cargarProvincias(provinciaSeleccionada = null) {
+  async function cargarProvincias(provinciaSeleccionada = null, localidadSeleccionada = null) {
     if (!provinciaSelect) return;
     provinciaSelect.innerHTML = `<option value="" selected disabled hidden></option>`;
     try {
@@ -265,7 +226,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       const provId = provinciaSeleccionada || PROVINCIA_DEFAULT;
       provinciaSelect.value = provId;
-      await cargarLocalidades(provId);
+      await cargarLocalidades(provId, localidadSeleccionada);
     } catch (error) {
       console.error("Error cargando provincias:", error);
     }
@@ -307,7 +268,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function cargarCarreras(selectId = "id_carrera", excluirIds = []) {
     const select = document.getElementById(selectId);
     if (!select) return;
-    select.innerHTML = `<option value="" selected disabled hidden>Seleccionar</option>`;
+    select.innerHTML = `<option value="" selected disabled hidden>Elegir…</option>`;
     try {
       const response = await authFetch(`${API}/carreras/?activas=1`);
       if (!response) return;
@@ -328,38 +289,39 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ===========================
   // CARRERAS DEL ALUMNO (paso Académico, solo en edición)
   // ===========================
-  function escaparHtml(t) {
-    const d = document.createElement("div");
-    d.textContent = t ?? "";
-    return d.innerHTML;
-  }
+  // Escapado único de script.js (NUC-26): este escapa también las comillas,
+  // que la copia local con textContent dejaba pasar (rompía los atributos).
+  function escaparHtml(t) { return window.escHtml(t); }
 
+  // Mismo tono que en el listado y la ficha (design.md §7)
   function chipEstadoCursada(estado) {
     const e = (estado || "").toLowerCase();
-    const clase = e === "activo" ? "estado-activo"
-                : (e === "inactivo" || e === "eliminado") ? "estado-inactivo"
-                : "estado-neutro";
-    return `<span class="chip chip-estado-cursada ${clase}"><span class="dot"></span>${escaparHtml(estado || "—")}</span>`;
+    const tono = e === "activo" ? "chip-ok" : e === "ingresante" ? "chip-info" : "chip-neutro";
+    return `<span class="chip ${tono}"><span class="dot"></span>${escaparHtml(estado || "—")}</span>`;
+  }
+
+  const colorValido = c => /^#[0-9a-fA-F]{6}$/.test(c || "");
+  function chipCarrera(c) {
+    const dot = colorValido(c.color) ? `<span class="dot" style="background:${c.color}"></span>` : "";
+    return `<span class="chip chip-carrera">${dot}${escaparHtml(c.descripcion)}</span>`;
   }
 
   function renderCarrerasAlumno(carreras) {
     const tbody = document.querySelector("#tablaCarrerasAlumno tbody");
     if (!tbody) return;
     if (!carreras.length) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--text-muted);">No cursa ninguna carrera.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="4">${stateBox("vacio", "Todavía no cursa ninguna carrera.", "Agregala con el botón de arriba.")}</td></tr>`;
       return;
     }
     // Se puede quitar mientras no esté Finalizada (egresado) ni ya quitada
     const quitable = c => !["finalizado", "eliminado", "inactivo"].includes((c.estado || "").toLowerCase());
     tbody.innerHTML = carreras.map(c => `
       <tr>
-        <td><span class="chip chip-carrera"><span class="dot" style="background:${escaparHtml(c.color || "var(--text-muted)")}"></span>${escaparHtml(c.descripcion)}</span></td>
+        <td>${chipCarrera(c)}</td>
         <td>${chipEstadoCursada(c.estado)}</td>
-        <td>${c.anio_ingreso ?? "—"}</td>
-        <td class="acciones-col">${quitable(c)
-          ? `<button type="button" class="btn-quitar-carrera" data-id="${c.id_carrera}" data-nombre="${escaparHtml(c.descripcion)}" title="Quitar carrera">
-               <span class="material-icons">remove_circle_outline</span>
-             </button>`
+        <td class="num">${c.anio_ingreso ?? "—"}</td>
+        <td class="acciones-fila">${quitable(c)
+          ? `<button type="button" class="btn btn-danger-soft btn-sm btn-quitar-carrera" data-id="${c.id_carrera}" data-nombre="${escaparHtml(c.descripcion)}">Quitar carrera</button>`
           : ""}</td>
       </tr>`).join("");
     tbody.querySelectorAll(".btn-quitar-carrera").forEach(btn => {
@@ -382,7 +344,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (formModificado) {
         const ok = await showConfirm(
           "Tenés cambios sin guardar en el formulario. Si seguís, se van a perder.",
-          "Agregar carrera"
+          "Agregar carrera",
+          { aceptar: "Salir sin guardar" }
         );
         if (!ok) return;
       }
@@ -420,12 +383,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       form.querySelector('[name="prefijo"]').value    = alumno.prefijo    || "";
       form.querySelector('[name="telefono"]').value   = alumno.telefono   || "";
       form.querySelector('[name="email"]').value      = alumno.email      || "";
-
-      // Provincia y localidad — cargar correctamente
-      await cargarProvincias();
-      if (alumno.ciudad) {
-        localidadSelect.value = alumno.ciudad;
+      // Otros datos (ALU-23)
+      for (const campo of ["nacionalidad", "telefono_alternativo", "contacto_emergencia", "telefono_emergencia", "observaciones"]) {
+        const el = form.querySelector(`[name="${campo}"]`);
+        if (el) el.value = alumno[campo] || "";
       }
+
+      // Provincia y localidad del alumno (ERR-006: antes se cargaban siempre
+      // las localidades de la provincia por defecto y, si el alumno era de
+      // otra, al guardar se perdían provincia y localidad).
+      await cargarProvincias(alumno.provincia || null, alumno.ciudad || null);
 
     } catch (err) {
       console.error("Error cargando datos del alumno:", err);
@@ -463,71 +430,63 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ===========================
   let alumnoEncontrado = null;
 
-async function mostrarModalDNI(alumno) {
+  async function mostrarModalDNI(alumno) {
     alumnoEncontrado = alumno;
     const modal = document.getElementById("dni-modal");
     if (!modal) return;
 
     document.getElementById("dni-alumno-info").innerHTML = `
-      <div class="nombre-alumno">${alumno.apellido}, ${alumno.nombre}</div>
-      <div class="dato-alumno">DNI: ${alumno.dni}</div>
-      <div class="dato-alumno">Legajo: ${alumno.legajo || "—"}</div>
-      <div class="dato-alumno">Email: ${alumno.email || "—"}</div>
-    `;
+      <p><strong>${escaparHtml(alumno.apellido)}, ${escaparHtml(alumno.nombre)}</strong></p>
+      <p class="helper">DNI ${escaparHtml(alumno.dni)} · Legajo ${escaparHtml(alumno.legajo || "—")} · ${escaparHtml(alumno.email || "sin correo")}</p>`;
 
     const carreras = alumno.carreras || [];
-    const listaEl  = document.getElementById("carreras-actuales-lista");
+    document.getElementById("carreras-actuales-lista").innerHTML = carreras.length
+      ? carreras.map(c => chipCarrera({ ...c, descripcion: `${c.descripcion} · ${c.estado || (c.activa ? "Activa" : "Inactiva")}` })).join("")
+      : `<p class="helper">Todavía no cursa ninguna carrera.</p>`;
 
-    if (carreras.length === 0) {
-      listaEl.innerHTML = `<span style="color:var(--text-muted); font-size:0.85rem;">Sin carreras registradas.</span>`;
+    const idsActuales = carreras.map(c => c.id_carrera);
+    const respCarreras = await authFetch(`${API}/carreras/?activas=1`);
+    const todasCarreras = respCarreras && respCarreras.ok ? await respCarreras.json() : [];
+    const disponibles = todasCarreras.filter(c => !idsActuales.includes(c.id_carrera));
+
+    const seccionAgregar = modal.querySelector(".agregar-carrera-section");
+    const btnAgregar = document.getElementById("agregar-carrera-btn");
+    const msgEl = document.getElementById("msgAgregarCarrera");
+    msgEl.hidden = true;
+    if (!disponibles.length) {
+      seccionAgregar.hidden = true;
+      btnAgregar.hidden = true;
+      msgEl.className = "aviso aviso-info";
+      msgEl.textContent = "Ya está inscripto en todas las carreras abiertas.";
+      msgEl.hidden = false;
     } else {
-      listaEl.innerHTML = carreras.map(c => {
-        return `
-          <span class="carrera-chip" style="background:${c.color || '#1E3A8A'}; color:#fff;">
-            ${c.descripcion}
-            <span style="opacity:0.75; font-weight:400;">${c.activa ? "Activa" : "Inactiva"}</span>
-          </span>
-        `;
-      }).join("");
+      seccionAgregar.hidden = false;
+      btnAgregar.hidden = false;
+      cargarCarreras("nueva-carrera-select", idsActuales);
+      cargarAniosIngreso("nueva-carrera-anio");
     }
+    modal.style.display = "flex";
+  }
 
-const idsActuales = carreras.map(c => c.id_carrera);
-
-// Verificar si hay carreras disponibles para agregar
-const respCarreras = await authFetch(`${API}/carreras/?activas=1`);
-const todasCarreras = respCarreras ? await respCarreras.json() : [];
-const disponibles = todasCarreras.filter(c => !idsActuales.includes(c.id_carrera));
-
-const seccionAgregar = document.querySelector(".agregar-carrera-section");
-
-if (disponibles.length === 0) {
-  seccionAgregar.innerHTML = `
-    <p style="color:var(--text-muted); font-size:0.88rem; text-align:center; padding:0.5rem 0;">
-      El alumno ya está inscripto en todas las carreras disponibles.
-    </p>
-  `;
-  const btnAgregar = document.getElementById("agregar-carrera-btn");
-  if (btnAgregar) btnAgregar.style.display = "none";
-} else {
-  cargarCarreras("nueva-carrera-select", idsActuales);
-  cargarAniosIngreso("nueva-carrera-anio");
-  const btnAgregar = document.getElementById("agregar-carrera-btn");
-  if (btnAgregar) btnAgregar.style.display = "";
-}
-
-const msgEl = document.getElementById("msgAgregarCarrera");
-if (msgEl) msgEl.innerHTML = "";
-modal.style.display = "flex";
+  function avisoModalDNI(texto, tipo) {
+    const msg = document.getElementById("msgAgregarCarrera");
+    msg.className = "aviso " + (tipo === "ok" ? "aviso-ok" : "aviso-error");
+    msg.textContent = texto;
+    msg.hidden = false;
   }
 
   document.getElementById("ver-ficha-btn")?.addEventListener("click", () => {
     if (alumnoEncontrado) window.location.href = `/alumnos/${alumnoEncontrado.id_alumno}/`;
   });
 
-  document.getElementById("cerrar-modal-btn")?.addEventListener("click", () => {
-    const modal = document.getElementById("dni-modal");
-    if (modal) modal.style.display = "none";
+  function cerrarModalDNI() {
+    document.getElementById("dni-modal").style.display = "none";
     alumnoEncontrado = null;
+  }
+  document.getElementById("cerrar-modal-btn")?.addEventListener("click", cerrarModalDNI);
+  document.getElementById("cerrar-modal-x")?.addEventListener("click", cerrarModalDNI);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.getElementById("dni-modal").style.display === "flex") cerrarModalDNI();
   });
 
   document.getElementById("agregar-carrera-btn")?.addEventListener("click", async () => {
@@ -537,13 +496,11 @@ modal.style.display = "flex";
     const anioIngreso = parseInt(document.getElementById("nueva-carrera-anio").value);
     const msg         = document.getElementById("msgAgregarCarrera");
 
-    if (!carreraId)   { msg.innerHTML = `<span style="color:var(--color-danger);">Seleccioná una carrera.</span>`;       return; }
-    if (!anioIngreso) { msg.innerHTML = `<span style="color:var(--color-danger);">Seleccioná el año de ingreso.</span>`; return; }
+    if (!carreraId)   { avisoModalDNI("Elegí la carrera."); return; }
+    if (!anioIngreso) { avisoModalDNI("Elegí el año de ingreso."); return; }
+    msg.hidden = true;
 
-    const btn = document.getElementById("agregar-carrera-btn");
-    btn.disabled = true;
-    msg.innerHTML = `<span style="color:var(--text-muted);">Guardando...</span>`;
-
+    const liberar = botonOcupado(document.getElementById("agregar-carrera-btn"), "Agregando…");
     try {
       const resp = await authFetch(`${API}/carreras-cursadas/`, {
         method:  "POST",
@@ -557,24 +514,20 @@ modal.style.display = "flex";
       });
 
       if (resp && resp.ok) {
-        msg.innerHTML = `<span style="color:var(--color-success-dark);">Carrera agregada correctamente.</span>`;
-        setTimeout(async () => {
-          const r2 = await authFetch(`${API}/alumnos/${alumnoEncontrado.id_alumno}/`);
-          if (r2 && r2.ok) {
-            alumnoEncontrado = await r2.json();
-            mostrarModalDNI(alumnoEncontrado);
-            document.getElementById("msgAgregarCarrera").innerHTML =
-              `<span style="color:var(--color-success-dark);">Carrera agregada correctamente.</span>`;
-          }
-        }, 800);
+        const alta = await resp.json().catch(() => ({}));
+        const r2 = await authFetch(`${API}/alumnos/${alumnoEncontrado.id_alumno}/`);
+        if (r2 && r2.ok) await mostrarModalDNI(await r2.json());
+        // CAR-07: la carrera se agregó, pero la cuota de inscripción no salió bien
+        if (alta.aviso) avisoModalDNI("Carrera agregada. " + alta.aviso);
+        else avisoModalDNI("Listo. Carrera agregada.", "ok");
       } else if (resp) {
-        const err = await resp.json();
-        msg.innerHTML = `<span style="color:var(--color-danger);">${err.detail || err.error || "No se pudo agregar la carrera."}</span>`;
+        const err = await resp.json().catch(() => ({}));
+        avisoModalDNI(err.detail || err.error || (err.non_field_errors || [])[0] || "No se pudo agregar la carrera.");
       }
     } catch (e) {
-      msg.innerHTML = `<span style="color:var(--color-danger);">Error de conexión.</span>`;
+      avisoModalDNI("No se pudo conectar con el servidor.");
     } finally {
-      btn.disabled = false;
+      liberar();
     }
   });
 
@@ -604,17 +557,17 @@ modal.style.display = "flex";
   // ===========================
   // Al editar, la altura también es opcional (hay alumnos cargados sin ella)
   const CAMPOS_OPCIONALES = modoEditar
-    ? ["genero", "departamento", "piso", "legajo", "numero"]
-    : ["genero", "departamento", "piso", "legajo"];
+    ? ["genero", "departamento", "piso", "legajo", "numero", "cuit"]
+    : ["genero", "departamento", "piso", "legajo", "cuit"];   // CUIT opcional (ALU-32)
 
   const FORMATOS_CAMPO = {
-    dni:              { test: v => /^[0-9]{7,8}$/.test(v),   msg: "Debe tener 7 u 8 dígitos" },
-    cuit:             { test: v => /^[0-9]{11}$/.test(v),    msg: "Debe tener 11 dígitos sin guiones" },
-    email:            { test: v => /^\S+@\S+\.\S+$/.test(v), msg: "Correo inválido" },
-    prefijo:          { test: v => /^[0-9]{2,5}$/.test(v),   msg: "Prefijo inválido" },
-    telefono:         { test: v => /^[0-9]{6,15}$/.test(v),  msg: "Teléfono inválido" },
-    numero:           { test: v => /^[0-9]+$/.test(v),       msg: "Solo números" },
-    fecha_nacimiento: { test: v => new Date(v) < new Date(), msg: "Fecha inválida" },
+    dni:              { test: v => /^[0-9]{7,8}$/.test(v),   msg: "El DNI tiene 7 u 8 dígitos, sin puntos." },
+    cuit:             { test: v => /^[0-9]{11}$/.test(v),    msg: "El CUIT tiene 11 dígitos, sin guiones." },
+    email:            { test: v => /^\S+@\S+\.\S+$/.test(v), msg: "Revisá el correo: falta la @ o el dominio." },
+    prefijo:          { test: v => /^[1-9][0-9]{1,3}$/.test(v), msg: "La característica va sin el 0: de 2 a 4 dígitos." },
+    telefono:         { test: v => /^[1-9][0-9]{5,7}$/.test(v), msg: "El celular va sin la característica ni el 15: de 6 a 8 dígitos, sin 0 adelante." },
+    numero:           { test: v => /^[0-9]+$/.test(v),       msg: "La altura va solo con números." },
+    fecha_nacimiento: { test: v => new Date(v) < new Date(), msg: "Elegí una fecha anterior a hoy." },
   };
 
   function validarCampo(nombreCampo) {
@@ -624,7 +577,7 @@ modal.style.display = "flex";
 
     if (!valor) {
       if (CAMPOS_OPCIONALES.includes(nombreCampo)) { limpiarErrorCampo(nombreCampo); return true; }
-      setError(nombreCampo, "Campo obligatorio");
+      setError(nombreCampo, "Completá este campo.");
       return false;
     }
 
@@ -662,31 +615,47 @@ modal.style.display = "flex";
   // ===========================
   const btnGuardar = document.getElementById("btnGuardar");
 
+  // Errores de validación del backend (DNI/CUIT/email/legajo repetidos, etc.):
+  // se marcan en su campo y se lleva la vista al primero.
+  function mostrarErroresServidor(error) {
+    Object.entries(error || {}).forEach(([campo, msgs]) => {
+      setError(campo, Array.isArray(msgs) ? msgs[0] : msgs);
+    });
+    irAlPrimerError();
+    showAlert("No se pudo guardar. Revisá los datos marcados.", "error");
+  }
+
+  function irAlPrimerError() {
+    const campo = form.querySelector(".field.has-error");
+    if (!campo) return;
+    campo.scrollIntoView({ behavior: "smooth", block: "center" });
+    campo.querySelector("input, select")?.focus({ preventScroll: true });
+  }
+
   form.addEventListener("submit", async e => {
     e.preventDefault();
-
-    // Si el Enter en un input dispara el submit implícito del navegador
-    // estando en un paso intermedio, avanzar en vez de enviar.
-    if (pasoActual !== pasos.length - 1) {
-      btnSiguiente?.click();
-      return;
-    }
 
     if (isSubmitting) return;
     isSubmitting = true;
 
-    if (!validar()) { isSubmitting = false; return; }
+    if (!validar()) { isSubmitting = false; irAlPrimerError(); return; }
 
-    if (btnGuardar) { btnGuardar.textContent = "Guardando..."; btnGuardar.disabled = true; }
+    const liberarGuardar = botonOcupado(btnGuardar, "Guardando…");
 
     const data = Object.fromEntries(new FormData(form));
     ["direccion", "numero", "departamento", "piso"].forEach(campo => {
       if (!data[campo]) delete data[campo];
     });
-    // Al editar, borrar la altura tiene que vaciarla en la base (no dejar la anterior)
-    if (modoEditar && !("numero" in data)) data.numero = null;
-    // Legajo es único: vacío se manda como null (un "" repetido chocaría con otro alumno)
-    if (modoEditar && "legajo" in data && !data.legajo.trim()) data.legajo = null;
+    // Al editar, borrar altura/departamento/piso tiene que vaciarlos en la base (no dejar el anterior)
+    if (modoEditar) {
+      ["numero", "departamento", "piso"].forEach(campo => {
+        if (!(campo in data)) data[campo] = null;
+      });
+    }
+    // Legajo es único: vacío se manda como null (un "" repetido chocaría con otro alumno),
+    // también en el alta — ahí el segundo alumno sin legajo terminaba en un 500.
+    if ("legajo" in data && !data.legajo.trim()) data.legajo = null;
+    if ("cuit" in data && !data.cuit.trim()) data.cuit = null;   // también único; ahora es opcional (ALU-32)
     delete data.provincia;
     if (data.id_carrera)   data.id_carrera   = parseInt(data.id_carrera);
     if (data.anio_ingreso) data.anio_ingreso  = parseInt(data.anio_ingreso);
@@ -709,12 +678,10 @@ modal.style.display = "flex";
 
         if (response && response.ok) {
           localStorage.removeItem(DRAFT_KEY);
-          showAlert("Datos actualizados correctamente", "success");
+          showAlert("Listo. Datos del alumno guardados.", "success");
           setTimeout(() => window.location.href = `/alumnos/${editarId}/`, 1200);
         } else if (response) {
-          const error = await response.json();
-          if (error.email) setError("email", error.email[0]);
-          if (error.dni)   setError("dni",   error.dni[0]);
+          mostrarErroresServidor(await response.json());
         }
 
       } else {
@@ -735,17 +702,16 @@ modal.style.display = "flex";
             `${alumno.apellido}, ${alumno.nombre}`, nombreCarrera
           );
         } else if (response) {
-          const error = await response.json();
-          if (error.email) setError("email", error.email[0]);
-          if (error.dni)   setError("dni",   error.dni[0]);
+          mostrarErroresServidor(await response.json());
         }
       }
 
     } catch (err) {
       console.error("Error de conexión:", err);
+      showAlert("No se pudo conectar con el servidor. Los datos siguen cargados: volvé a intentar.", "error");
     } finally {
       isSubmitting = false;
-      if (btnGuardar) { btnGuardar.textContent = "Guardar"; btnGuardar.disabled = false; }
+      liberarGuardar();
     }
   });
 
@@ -758,13 +724,14 @@ modal.style.display = "flex";
     clearTimeout(emailTimeout);
     if (!/^\S+@\S+\.\S+$/.test(email)) return;
     emailTimeout = setTimeout(async () => {
-      const response = await authFetch(`${API}/alumnos/?email=${email}`);
+      // estado=all: también los dados de baja (ERR-004; el servidor igual lo rechaza)
+      const response = await authFetch(`${API}/alumnos/?estado=all&email=${encodeURIComponent(email)}`);
       if (!response) return;
       const alumnos  = await response.json();
       if (Array.isArray(alumnos) && alumnos.length > 0) {
         // En modo edición ignorar si el email es del mismo alumno
         if (modoEditar && alumnos[0].id_alumno === parseInt(editarId)) return;
-        setError("email", "Ya existe un alumno con este correo");
+        setError("email", "Ya hay otro alumno con ese correo.");
       } else {
         limpiarErrorCampo("email");
       }
@@ -778,7 +745,7 @@ modal.style.display = "flex";
       clearTimeout(dniTimeout);
       if (!/^[0-9]{8}$/.test(dni)) return;
       dniTimeout = setTimeout(async () => {
-        const response = await authFetch(`${API}/alumnos/?dni=${dni}`);
+        const response = await authFetch(`${API}/alumnos/?estado=all&dni=${dni}`);
         if (!response) return;
         const alumnos  = await response.json();
         if (Array.isArray(alumnos) && alumnos.length > 0) {
@@ -799,5 +766,4 @@ modal.style.display = "flex";
     cargarCarreras();
     cargarAniosIngreso();
   }
-  irAPaso(0);
 });

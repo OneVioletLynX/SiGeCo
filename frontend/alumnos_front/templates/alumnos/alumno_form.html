@@ -1,301 +1,267 @@
 {% extends "shared/base.html" %}
 {% load static %}
-{% block title %}Nuevo Alumno{% endblock %}
+{% block title %}Nuevo alumno · Alumnos{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=4">
-<style>
-  .alumno-info-card {
-    background: #f9fafb; border-radius: 10px;
-    padding: 1rem 1.2rem; margin-bottom: 1.2rem;
-    display: flex; flex-direction: column; gap: 0.3rem;
-  }
-  .alumno-info-card .nombre-alumno { font-size: 1.05rem; font-weight: 700; color: #111; }
-  .alumno-info-card .dato-alumno   { font-size: 0.85rem; color: #666; }
-
-  /* Modal inscripcion */
-  .inscripcion-icon {
-    width: 52px; height: 52px; border-radius: 50%;
-    background: var(--color-primary-light); display: flex;
-    align-items: center; justify-content: center;
-    margin-bottom: 1rem;
-  }
-  .inscripcion-icon svg { color: var(--color-primary); }
-</style>
+<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=6">
 {% endblock %}
 
 {% block content %}
-<div class="form-page">
+<div class="alumno-form-page">
 
-    <div class="form-header">
-        <h1 id="formTitulo">Nuevo Alumno</h1>
-        <button type="button" class="btn-secundario" id="btnVolver">← Volver</button>
+  <header class="page-header">
+    <div>
+      <h1 id="formTitulo">Nuevo alumno</h1>
+      <p class="contexto" id="formContexto">Los campos con <span class="required">*</span> son obligatorios. Al guardar se genera la cuota de inscripción.</p>
+    </div>
+  </header>
+
+  <form id="alumnoForm" class="card card-cuerpo" novalidate>
+    {% csrf_token %}
+
+    <!-- DATOS PERSONALES -->
+    <p class="fieldset-title">Datos personales</p>
+    <div class="form-grid cols-3">
+      <div class="field">
+        <label for="f-nombre">Nombre <span class="required">*</span></label>
+        <input type="text" id="f-nombre" name="nombre" class="form-control" autocomplete="off">
+        <span class="error-msg" id="error-nombre"></span>
+      </div>
+      <div class="field">
+        <label for="f-apellido">Apellido <span class="required">*</span></label>
+        <input type="text" id="f-apellido" name="apellido" class="form-control" autocomplete="off">
+        <span class="error-msg" id="error-apellido"></span>
+      </div>
+      <div class="field">
+        <label for="f-fecha">Fecha de nacimiento <span class="required">*</span></label>
+        <input type="date" id="f-fecha" name="fecha_nacimiento" class="form-control">
+        <span class="error-msg" id="error-fecha_nacimiento"></span>
+      </div>
+      <div class="field">
+        <label for="f-dni">Número de documento <span class="required">*</span></label>
+        <input type="text" id="f-dni" inputmode="numeric" name="dni" maxlength="8" class="form-control" autocomplete="off">
+        <span class="helper">7 u 8 dígitos, sin puntos.</span>
+        <span class="error-msg" id="error-dni"></span>
+      </div>
+      <div class="field">
+        <label for="f-cuit">CUIT</label>
+        <input type="text" id="f-cuit" inputmode="numeric" name="cuit" maxlength="11" class="form-control" autocomplete="off">
+        <span class="helper">11 dígitos, sin guiones.</span>
+        <span class="error-msg" id="error-cuit"></span>
+      </div>
+      <div class="field">
+        <label for="genero">Género</label>
+        <select name="genero" id="genero" class="form-control">
+          <option value="" selected>Sin especificar</option>
+          <option value="F">Femenino</option>
+          <option value="M">Masculino</option>
+          <option value="X">Otro</option>
+        </select>
+        <span class="error-msg" id="error-genero"></span>
+      </div>
     </div>
 
-    <form id="alumnoForm" class="form-card">
-        {% csrf_token %}
+    <!-- CONTACTO -->
+    <p class="fieldset-title">Contacto</p>
+    <div class="form-grid cols-3">
+      <div class="field">
+        <label for="f-email">Correo <span class="required">*</span></label>
+        <input type="email" id="f-email" name="email" class="form-control" placeholder="alumno@gmail.com" autocomplete="off">
+        <span class="error-msg" id="error-email"></span>
+      </div>
+      <div class="field">
+        <label for="f-prefijo">Característica <span class="required">*</span></label>
+        <input type="text" id="f-prefijo" inputmode="numeric" name="prefijo" maxlength="5" class="form-control" placeholder="3467">
+        <span class="helper">Sin el 0.</span>
+        <span class="error-msg" id="error-prefijo"></span>
+      </div>
+      <div class="field">
+        <label for="f-telefono">Celular <span class="required">*</span></label>
+        <input type="text" id="f-telefono" inputmode="numeric" name="telefono" maxlength="10" class="form-control" placeholder="641684">
+        <span class="helper" id="preview-telefono">Sin la característica ni el 15.</span>
+        <span class="error-msg" id="error-telefono"></span>
+      </div>
+      <div class="field">
+        <label for="provincia">Provincia <span class="required">*</span></label>
+        <select name="provincia" id="provincia" class="form-control">
+          <option value="" selected disabled hidden></option>
+        </select>
+        <span class="error-msg" id="error-provincia"></span>
+      </div>
+      <div class="field">
+        <label for="ciudad">Localidad <span class="required">*</span></label>
+        <select name="ciudad" id="ciudad" class="form-control">
+          <option value="" selected disabled hidden></option>
+        </select>
+        <span class="error-msg" id="error-ciudad"></span>
+      </div>
+      <div class="field">
+        <label for="f-direccion">Calle <span class="required">*</span></label>
+        <input type="text" id="f-direccion" name="direccion" class="form-control">
+        <span class="error-msg" id="error-direccion"></span>
+      </div>
+      <div class="field">
+        <label for="f-numero">Altura <span class="required" id="requiredNumero">*</span></label>
+        <input type="text" id="f-numero" inputmode="numeric" name="numero" maxlength="6" class="form-control">
+        <span class="error-msg" id="error-numero"></span>
+      </div>
+      <div class="field">
+        <label for="f-piso">Piso</label>
+        <input type="text" id="f-piso" inputmode="numeric" name="piso" maxlength="3" class="form-control">
+        <span class="error-msg" id="error-piso"></span>
+      </div>
+      <div class="field">
+        <label for="f-depto">Departamento</label>
+        <input type="text" id="f-depto" name="departamento" maxlength="10" class="form-control">
+        <span class="error-msg" id="error-departamento"></span>
+      </div>
+    </div>
 
-        <div class="form-stepper" id="formStepper">
-            <div class="form-stepper-step active" id="stepPersonal">
-                <span class="form-stepper-circle">1</span>
-                <span class="form-stepper-label">Datos personales</span>
-            </div>
-            <div class="form-stepper-line"></div>
-            <div class="form-stepper-step" id="stepContacto">
-                <span class="form-stepper-circle">2</span>
-                <span class="form-stepper-label">Datos de contacto</span>
-            </div>
-            <div class="form-stepper-line" id="lineaAcademico"></div>
-            <div class="form-stepper-step" id="stepAcademico">
-                <span class="form-stepper-circle">3</span>
-                <span class="form-stepper-label">Datos académicos</span>
-            </div>
-        </div>
+    <!-- OTROS DATOS (ALU-23, opcionales) -->
+    <p class="fieldset-title">Otros datos</p>
+    <div class="form-grid cols-3">
+      <div class="field">
+        <label for="f-nacionalidad">Nacionalidad</label>
+        <input type="text" id="f-nacionalidad" name="nacionalidad" maxlength="60" class="form-control" placeholder="Argentina">
+        <span class="error-msg" id="error-nacionalidad"></span>
+      </div>
+      <div class="field">
+        <label for="f-telefono-alt">Otro teléfono</label>
+        <input type="text" id="f-telefono-alt" name="telefono_alternativo" maxlength="30" class="form-control" inputmode="tel">
+        <span class="error-msg" id="error-telefono_alternativo"></span>
+      </div>
+      <div class="field"></div>
+      <div class="field">
+        <label for="f-contacto-emergencia">Contacto de emergencia o tutor</label>
+        <input type="text" id="f-contacto-emergencia" name="contacto_emergencia" maxlength="100" class="form-control" placeholder="Nombre y vínculo">
+        <span class="error-msg" id="error-contacto_emergencia"></span>
+      </div>
+      <div class="field">
+        <label for="f-telefono-emergencia">Su teléfono</label>
+        <input type="text" id="f-telefono-emergencia" name="telefono_emergencia" maxlength="30" class="form-control" inputmode="tel">
+        <span class="error-msg" id="error-telefono_emergencia"></span>
+      </div>
+      <div class="field"></div>
+      <div class="field span-2">
+        <label for="f-observaciones">Observaciones</label>
+        <textarea id="f-observaciones" name="observaciones" maxlength="1000" rows="3" class="form-control"></textarea>
+        <span class="error-msg" id="error-observaciones"></span>
+      </div>
+    </div>
 
-        <!-- DATOS PERSONALES -->
-        <section class="form-section form-step active" id="pasoPersonal">
-            <p class="fieldset-title"><span class="material-icons">person</span> Datos personales</p>
-            <div class="form-grid">
-                <div class="field">
-                    <label>Nombre <span class="required">*</span></label>
-                    <input type="text" name="nombre">
-                    <span class="error-msg" id="error-nombre"></span>
-                </div>
-                <div class="field">
-                    <label>Apellido <span class="required">*</span></label>
-                    <input type="text" name="apellido">
-                    <span class="error-msg" id="error-apellido"></span>
-                </div>
-                <div class="field">
-                    <label>Número de documento <span class="required">*</span></label>
-                    <input type="text" inputmode="numeric" name="dni" maxlength="8">
-                    <span class="text-helper">debe tener 7 u 8 dígitos</span>
-                    <span class="error-msg" id="error-dni"></span>
-                </div>
-                <div class="field">
-                    <label>CUIT <span class="required">*</span></label>
-                    <input type="text" inputmode="numeric" name="cuit" maxlength="11">
-                    <span class="text-helper">11 dígitos sin guiones</span>
-                    <span class="error-msg" id="error-cuit"></span>
-                </div>
-                <div class="field">
-                    <label>Fecha de nacimiento <span class="required">*</span></label>
-                    <input type="date" name="fecha_nacimiento">
-                    <span class="error-msg" id="error-fecha_nacimiento"></span>
-                </div>
-                <div class="field">
-                    <label>Género</label>
-                    <select name="genero" id="genero">
-                        <option value="" selected>Sin especificar</option>
-                        <option value="F">Femenino</option>
-                        <option value="M">Masculino</option>
-                        <option value="X">Otro</option>
-                    </select>
-                    <span class="error-msg" id="error-genero"></span>
-                </div>
-            </div>
-        </section>
+    <!-- DATOS ACADÉMICOS -->
+    <p class="fieldset-title">Datos académicos</p>
+    <div class="form-grid cols-3">
+      <div class="field">
+        <label for="f-legajo">Legajo</label>
+        <input type="text" id="f-legajo" name="legajo" class="form-control" autocomplete="off">
+        <span class="helper" id="ayudaLegajo">Si lo dejás como está, se arma con la inicial del apellido y el DNI.</span>
+        <span class="error-msg" id="error-legajo"></span>
+      </div>
+      <!-- Solo en el alta: en edición se sacan (la carrera no se cambia desde acá) -->
+      <div class="field solo-alta">
+        <label for="id_carrera">Carrera <span class="required">*</span></label>
+        <select name="id_carrera" id="id_carrera" class="form-control">
+          <option value="" selected disabled hidden>Elegir…</option>
+        </select>
+        <span class="error-msg" id="error-id_carrera"></span>
+      </div>
+      <div class="field solo-alta">
+        <label for="f-anio">Año de ingreso <span class="required">*</span></label>
+        <select name="anio_ingreso" id="f-anio" class="form-control">
+          <option value="" selected disabled hidden></option>
+        </select>
+        <span class="error-msg" id="error-anio_ingreso"></span>
+      </div>
+    </div>
 
-        <!-- CONTACTO -->
-        <section class="form-section form-step" id="pasoContacto">
-            <p class="fieldset-title"><span class="material-icons">call</span> Datos de contacto</p>
-            <div class="form-grid">
-                <div class="field">
-                    <label>Provincia <span class="required">*</span></label>
-                    <select name="provincia" id="provincia">
-                        <option value="" selected disabled hidden></option>
-                    </select>
-                    <span class="error-msg" id="error-provincia"></span>
-                </div>
-                <div class="field">
-                    <label>Localidad <span class="required">*</span></label>
-                    <select name="ciudad" id="ciudad">
-                        <option value="" selected disabled hidden></option>
-                    </select>
-                    <span class="error-msg" id="error-ciudad"></span>
-                </div>
-                <div class="field">
-                    <label>Dirección <span class="required">*</span></label>
-                    <input type="text" name="direccion">
-                    <span class="error-msg" id="error-direccion"></span>
-                </div>
-                <div class="field">
-                    <label>Altura <span class="required" id="requiredNumero">*</span></label>
-                    <input type="text" inputmode="numeric" name="numero" maxlength="6">
-                    <span class="error-msg" id="error-numero"></span>
-                </div>
-                <div class="field">
-                    <label>Departamento</label>
-                    <input type="text" name="departamento">
-                    <span class="error-msg" id="error-departamento"></span>
-                </div>
-                <div class="field">
-                    <label>Piso</label>
-                    <input type="text" inputmode="numeric" name="piso" maxlength="3">
-                    <span class="error-msg" id="error-piso"></span>
-                </div>
-                <div class="field">
-                    <label>Prefijo <span class="required">*</span></label>
-                    <input type="text" inputmode="numeric" name="prefijo" maxlength="5">
-                    <span class="text-helper">ejemplo: 3467</span>
-                    <span class="error-msg" id="error-prefijo"></span>
-                </div>
-                <div class="field">
-                    <label>Celular <span class="required">*</span></label>
-                    <input type="text" inputmode="numeric" name="telefono" maxlength="10">
-                    <span class="text-helper" id="preview-telefono">ejemplo: 641684</span>
-                    <span class="error-msg" id="error-telefono"></span>
-                </div>
-                <div class="field form-col-full">
-                    <label>Correo <span class="required">*</span></label>
-                    <input type="email" name="email">
-                    <span class="text-helper">ejemplo: alumno@gmail.com</span>
-                    <span class="error-msg" id="error-email"></span>
-                </div>
-            </div>
-        </section>
+    <!-- Solo en edición: carreras que cursa -->
+    <div id="academicoEdicion" hidden>
+      <div class="carreras-edicion-encabezado">
+        <span class="helper">El estado se cambia desde el listado de Alumnos (Dar de baja / Reactivar).</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnAgregarCarreraForm">
+          <span class="material-icons">add</span> Agregar carrera
+        </button>
+      </div>
+      <table id="tablaCarrerasAlumno">
+        <thead>
+          <tr>
+            <th>Carrera</th>
+            <th>Estado</th>
+            <th class="num">Año de ingreso</th>
+            <th class="num">Acciones</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
 
-        <!-- ACADÉMICO -->
-        <section class="form-section form-step" id="pasoAcademico">
-            <p class="fieldset-title"><span class="material-icons">school</span> Datos académicos</p>
-            <div class="form-grid">
-                <div class="field">
-                    <label>Legajo</label>
-                    <input type="text" name="legajo">
-                    <span class="error-msg" id="error-legajo"></span>
-                </div>
-                <!-- Solo en el alta: en edición se remueven (la carrera no se cambia desde acá) -->
-                <div class="field solo-alta">
-                    <label>Carrera <span class="required">*</span></label>
-                    <select name="id_carrera" id="id_carrera">
-                        <option value="" selected disabled hidden>Seleccionar</option>
-                    </select>
-                    <span class="error-msg" id="error-id_carrera"></span>
-                </div>
-                <div class="field solo-alta">
-                    <label>Año de ingreso</label>
-                    <select name="anio_ingreso">
-                        <option value="" selected disabled hidden></option>
-                    </select>
-                    <span class="error-msg" id="error-anio_ingreso"></span>
-                </div>
-            </div>
-
-            <!-- Solo en edición: carreras que cursa (solo lectura) -->
-            <div id="academicoEdicion" class="academico-edicion" hidden>
-                <div class="academico-edicion-header">
-                    <span class="academico-edicion-titulo">Carreras que cursa</span>
-                    <button type="button" class="btn-secundario" id="btnAgregarCarreraForm">
-                        <span class="material-icons">add</span> Agregar carrera
-                    </button>
-                </div>
-                <table id="tablaCarrerasAlumno">
-                    <thead>
-                        <tr>
-                            <th>Carrera</th>
-                            <th>Estado</th>
-                            <th>Año de ingreso</th>
-                            <th class="acciones-col"></th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-                <span class="text-helper">
-                    El estado se cambia desde la grilla de Alumnos (Dar de baja / Reactivar).
-                </span>
-            </div>
-        </section>
-
-        <div class="form-actions">
-            <button onclick="window.location.href='/alumnos/alumnos/'" type="button"
-                class="btn-cancel">
-                Cancelar
-            </button>
-            <button type="button" class="btn-secundario" id="btnAtras" style="display:none;">
-                ← Atrás
-            </button>
-            <button type="button" class="button-predeterminado" id="btnSiguiente">
-                Siguiente →
-            </button>
-            <button type="submit" class="button-predeterminado" id="btnGuardar" style="display:none;">
-                Guardar
-            </button>
-        </div>
-    </form>
+    <div class="form-footer">
+      <a href="{% url 'alumnos_front:alumnos' %}" class="btn btn-ghost" id="btnCancelar">Cancelar</a>
+      <button type="submit" class="btn btn-primary" id="btnGuardar">Guardar alumno</button>
+    </div>
+  </form>
 </div>
 
-<!-- MODAL DNI — alumno ya existe -->
+<!-- MODAL: el DNI ya está cargado -->
 <div id="dni-modal" class="modal">
-  <div class="modal-content">
-    <h3>Alumno ya registrado</h3>
-    <p class="modal-subtitulo">Este DNI ya existe en el sistema.</p>
-    <div class="alumno-info-card" id="dni-alumno-info"></div>
-    <div class="carreras-actuales" id="carreras-actuales-container">
-      <h4>Carreras actuales</h4>
-      <div id="carreras-actuales-lista"></div>
+  <div class="modal-content con-partes">
+    <div class="modal-header">
+      <h2 class="modal-title">Ese DNI ya está cargado</h2>
+      <button type="button" class="icon-btn sin-borde" id="cerrar-modal-x" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
     </div>
-    <div class="agregar-carrera-section">
-      <h4>Agregar una carrera nueva</h4>
-      <div class="agregar-carrera-row">
-        <select id="nueva-carrera-select">
-          <option value="" disabled selected>Seleccionar carrera</option>
-        </select>
-        <select id="nueva-carrera-anio">
-          <option value="" disabled selected>Año de ingreso</option>
-        </select>
+    <div class="modal-body">
+      <div id="dni-alumno-info"></div>
+      <p class="fieldset-title">Carreras actuales</p>
+      <div id="carreras-actuales-lista" class="lista-chips"></div>
+      <div class="agregar-carrera-section">
+        <p class="fieldset-title">Agregar una carrera nueva</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="nueva-carrera-select">Carrera <span class="required">*</span></label>
+            <select id="nueva-carrera-select" class="form-control">
+              <option value="" disabled selected>Elegir…</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="nueva-carrera-anio">Año de ingreso <span class="required">*</span></label>
+            <select id="nueva-carrera-anio" class="form-control">
+              <option value="" disabled selected>Elegir…</option>
+            </select>
+          </div>
+        </div>
       </div>
-      <div id="msgAgregarCarrera" class="modal-msg"></div>
+      <div id="msgAgregarCarrera" class="aviso" hidden></div>
     </div>
-    <div class="modal-buttons">
-      <button class="btn-modal-link" id="cerrar-modal-btn">Cerrar</button>
-      <button class="btn-modal-secundario" id="ver-ficha-btn">Ver ficha</button>
-      <button class="btn-modal-primario" id="agregar-carrera-btn">Agregar carrera</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary apoyo" id="ver-ficha-btn">Ver ficha</button>
+      <button type="button" class="btn btn-ghost" id="cerrar-modal-btn">Cerrar</button>
+      <button type="button" class="btn btn-primary" id="agregar-carrera-btn">Agregar carrera</button>
     </div>
   </div>
 </div>
 
-<!-- MODAL INSCRIPCIÓN — alumno nuevo guardado -->
+<!-- MODAL: alumno guardado, inscripción pendiente -->
 <div id="inscripcion-modal" class="modal">
-  <div class="modal-content" style="max-width: 420px; text-align: center;">
-
-    <div class="inscripcion-icon" style="margin: 0 auto 1rem;">
-      <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-      </svg>
+  <div class="modal-content con-partes angosto">
+    <div class="modal-header">
+      <h2 class="modal-title">Alumno guardado</h2>
     </div>
-
-    <h3 style="margin-bottom: 0.5rem;">¡Alumno registrado!</h3>
-    <p style="color:var(--text-color); font-size:0.95rem; margin-bottom: 0.3rem;">
-      <strong id="inscripcion-alumno-nombre"></strong>
-    </p>
-    <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom: 1.5rem;">
-      Carrera: <strong id="inscripcion-carrera-nombre"></strong>
-    </p>
-
-    <div style="
-      background: var(--color-warning-light); border: 1px solid var(--color-warning);
-      border-radius: 10px; padding: 1rem; margin-bottom: 1.5rem;
-      font-size: 0.9rem; color: var(--color-warning-dark); text-align: left;
-    ">
-      <strong>Inscripción pendiente</strong><br>
-      Se generó la cuota de inscripción como pendiente.
-      ¿Deseás registrar el pago ahora?
+    <div class="modal-body">
+      <p><strong id="inscripcion-alumno-nombre"></strong> quedó inscripto en <strong id="inscripcion-carrera-nombre"></strong>.</p>
+      <div class="aviso aviso-aviso"><span><strong>Inscripción pendiente.</strong> Se generó la cuota de inscripción sin pagar. Podés cobrarla ahora o más tarde desde Cobros.</span></div>
     </div>
-
-    <div class="modal-buttons" style="justify-content: center; gap: 0.8rem;">
-      <button class="btn-modal-secundario" id="inscripcion-despues-btn">
-        Después
-      </button>
-      <button class="btn-modal-primario" id="inscripcion-pagar-btn">
-        Pagar ahora
-      </button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="inscripcion-despues-btn">Más tarde</button>
+      <button type="button" class="btn btn-primary" id="inscripcion-pagar-btn">Cobrar la inscripción</button>
     </div>
-
   </div>
 </div>
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/quitar-carrera.js' %}?v=1"></script>
-<script src="{% static 'shared/js/alumnos-form.js' %}?v=4"></script>
+<script src="{% static 'shared/js/quitar-carrera.js' %}?v=4"></script>
+<script src="{% static 'shared/js/alumnos-form.js' %}?v=17"></script>
 {% endblock %}

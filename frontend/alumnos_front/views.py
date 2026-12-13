@@ -1,6 +1,6 @@
 from django.shortcuts import render, get_object_or_404
 from backend.alumnos.models import Alumno
-from backend.carreras.models import CarreraCursada
+from backend.carreras.models import CarreraCursada, HistorialEstado
 from backend.geografia.models import Localidad
 from datetime import date
 from frontend.middleware import requiere_seccion
@@ -18,7 +18,7 @@ def ficha_alumno(request, alumno_id):
     alumno = get_object_or_404(Alumno, id_alumno=alumno_id)
 
     carreras = CarreraCursada.objects.select_related(
-        "carrera", "id_estado"
+        "carrera", "id_estado", "motivo_baja"
     ).filter(alumno=alumno)
 
     # La tabla geografia_localidad usa IDs INDEC — algunos alumnos pueden
@@ -50,5 +50,8 @@ def ficha_alumno(request, alumno_id):
             "ciudad_nombre":    ciudad_nombre,
             "provincia_nombre": provincia_nombre,
             "edad":             edad,
+            # Sesión 77: cada cambio de estado de sus carreras, el más nuevo arriba
+            "historial_estados": HistorialEstado.objects.filter(cursada__alumno=alumno)
+                .select_related("cursada__carrera", "estado_anterior", "estado_nuevo", "motivo")[:100],
         }
     )

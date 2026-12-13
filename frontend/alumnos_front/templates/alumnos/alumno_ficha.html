@@ -1,164 +1,260 @@
 {% extends "shared/base.html" %}
 {% load static %}
-{% block title %}Ficha del Alumno{% endblock %}
+{% block title %}{{ alumno.apellido }}, {{ alumno.nombre }} · Alumnos{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos_ficha.css' %}">
+<link rel="stylesheet" href="{% static 'shared/css/alumnos_ficha.css' %}?v=7">
 {% endblock %}
 {% block content %}
+<div class="ficha-page" data-alumno="{{ alumno.id_alumno }}">
 
-<div class="form-header">
-    <h1>Ficha del Alumno</h1>
-    <button type="button" class="btn-secundario" onclick="window.location.href='/alumnos/alumnos/'">← Volver</button>
-</div>
-<div class="contenedor">
-    <div class="columna">
-        <div class="card-body">
-            <h3>Informacion</h3>
-            <p><b>Nombre</b></p>
-            <p class="dato">{{ alumno.nombre }} {{ alumno.apellido }}</p>
-            <p><b>Fecha de nacimiento:</b></p>
-            <p class="dato">{{ alumno.fecha_nacimiento }}</p>
-            <p><b>Numero de documento:</b></p>
-            <p class="dato">{{ alumno.dni }}</p>
-            <p><b>CUIT:</b></p>
-            <p class="dato">{{ alumno.cuit|default:"—" }}</p>
-        </div>
-        <div class="card-body">
-            <h3>Carreras</h3>
-            <table id="tablaCarrerasFicha">
-                <thead>
-                <tr>
-                    <th>Carrera</th>
-                    <th>Estado</th>
-                    <th>Año de ingreso</th>
-                    <th class="acciones-col"></th>
-                </tr>
-                </thead>
-                <tbody>
-                {% for c in carreras %}
-                <tr>
-                    <td>{{ c.carrera.descripcion }}</td>
-                    <td>{{ c.id_estado.descripcion }}</td>
-                    <td>{{ c.anio_ingreso|default:"—" }}</td>
-                    <td class="acciones-col">
-                        {% if c.id_estado_id == 1 or c.id_estado_id == 5 %}
-                        <button type="button" class="btn-quitar-carrera" title="Quitar carrera"
-                                data-id="{{ c.carrera_id }}" data-nombre="{{ c.carrera.descripcion }}">
-                            <span class="material-icons">remove_circle_outline</span>
-                        </button>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
+  <header class="page-header">
+    <div>
+      <h1>{{ alumno.apellido }}, {{ alumno.nombre }}</h1>
+      <p class="contexto">DNI {{ alumno.dni|default_if_none:"—" }}{% if alumno.legajo %} · Legajo {{ alumno.legajo }}{% endif %}</p>
     </div>
+    <div class="acciones">
+      <a href="{% url 'cobros_front:estado_cuenta_pdf' alumno.id_alumno %}" target="_blank" rel="noopener" class="btn btn-secondary oculto" data-permiso="cobros">
+        <span class="material-icons">description</span> Estado de cuenta
+      </a>
+      <a href="/cobros/cobros/?alumno={{ alumno.id_alumno }}" class="btn btn-secondary oculto" data-permiso="cobros">
+        <span class="material-icons">payments</span> Cobrar
+      </a>
+      <a href="{% url 'alumnos_front:alumno_nuevo' %}?editar={{ alumno.id_alumno }}" class="btn btn-primary">
+        <span class="material-icons">edit</span> Editar datos
+      </a>
+    </div>
+  </header>
 
-    <div class="columna">
-        <div class="card-body">
-            <h3>Contacto</h3>
-            <p><b>Correo</b></p>
-            <p class="dato">{{ alumno.email }}</p>
-            <p><b>Teléfono:</b></p>
-            <p class="dato">{{ alumno.prefijo }} {{ alumno.telefono }}</p>
-            <p><b>Dirección:</b></p>
-            <p class="dato">{{ alumno.direccion }} {{ alumno.numero }}</p>
-            {% if alumno.piso %}
-            <p class="dato">Piso {{ alumno.piso }}{% if alumno.departamento %} — Dpto. {{ alumno.departamento }}{% endif %}</p>
-            {% elif alumno.departamento %}
-            <p class="dato">Dpto. {{ alumno.departamento }}</p>
+  <div class="ficha-grid">
+    <section class="card card-cuerpo">
+      <p class="fieldset-title">Datos personales</p>
+      <dl class="ficha-datos">
+        <div><dt>Apellido y nombre</dt><dd>{{ alumno.apellido }}, {{ alumno.nombre }}</dd></div>
+        <div><dt>Fecha de nacimiento</dt><dd>{{ alumno.fecha_nacimiento|date:"d/m/Y"|default:"—" }}{% if edad is not None %} ({{ edad }} años){% endif %}</dd></div>
+        <div><dt>Número de documento</dt><dd>{{ alumno.dni|default_if_none:"—" }}</dd></div>
+        <div><dt>CUIT</dt><dd>{{ alumno.cuit|default:"—" }}</dd></div>
+        {% if alumno.nacionalidad %}<div><dt>Nacionalidad</dt><dd>{{ alumno.nacionalidad }}</dd></div>{% endif %}
+        {% if alumno.observaciones %}<div class="span-2"><dt>Observaciones</dt><dd>{{ alumno.observaciones|linebreaksbr }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <section class="card card-cuerpo">
+      <p class="fieldset-title">Contacto</p>
+      <dl class="ficha-datos">
+        <div class="span-2"><dt>Correo</dt><dd>{{ alumno.email|default:"—" }}</dd></div>
+        <div><dt>Teléfono</dt><dd>{% if alumno.telefono %}{% if alumno.prefijo %}({{ alumno.prefijo }}) {% endif %}{{ alumno.telefono }}{% else %}—{% endif %}</dd></div>
+        <div><dt>Ciudad</dt><dd>{{ ciudad_nombre|default:"—" }}{% if provincia_nombre and provincia_nombre != "—" %}, {{ provincia_nombre }}{% endif %}</dd></div>
+        {% if alumno.telefono_alternativo %}<div><dt>Otro teléfono</dt><dd>{{ alumno.telefono_alternativo }}</dd></div>{% endif %}
+        {% if alumno.contacto_emergencia or alumno.telefono_emergencia %}<div><dt>Contacto de emergencia</dt><dd>{{ alumno.contacto_emergencia|default:"—" }}{% if alumno.telefono_emergencia %} · {{ alumno.telefono_emergencia }}{% endif %}</dd></div>{% endif %}
+        <div class="span-2"><dt>Dirección</dt><dd>{% if alumno.direccion %}{{ alumno.direccion }}{% if alumno.numero %} {{ alumno.numero }}{% endif %}{% if alumno.piso %}, piso {{ alumno.piso }}{% endif %}{% if alumno.departamento %}, dpto. {{ alumno.departamento }}{% endif %}{% else %}—{% endif %}</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <section class="card card-cuerpo oculto" data-permiso="cobros" id="cuentaFicha" aria-live="polite">
+    <p class="fieldset-title">Cuenta</p>
+    <div id="cuentaContenido"></div>
+  </section>
+
+  <section class="card card-cuerpo">
+    <p class="fieldset-title">Carreras</p>
+    <table id="tablaCarrerasFicha">
+      <thead>
+        <tr>
+          <th>Carrera</th>
+          <th>Estado</th>
+          <th class="num">Año de ingreso</th>
+          <th class="num">Beca</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for c in carreras %}
+        <tr>
+          <td><span class="chip chip-carrera"><span class="dot" style="background:{{ c.carrera.color|default:'transparent' }}"></span>{{ c.carrera.descripcion }}</span></td>
+          <td>{% include "alumnos/_chip_estado.html" with estado=c.id_estado %}
+            {% if c.id_estado_id == 2 and c.fecha_baja %}<span class="dato-secundario">Desde el {{ c.fecha_baja|date:"d/m/Y" }}{% if c.motivo_baja %} · {{ c.motivo_baja.descripcion }}{% endif %}</span>{% endif %}
+            {% if c.id_estado_id == 4 and c.fecha_egreso %}<span class="dato-secundario">Egresó el {{ c.fecha_egreso|date:"d/m/Y" }}</span>{% endif %}</td>
+          <td class="num">{{ c.anio_ingreso|default:"—" }}</td>
+          <td class="num">{% if c.beca_porcentaje %}{{ c.beca_porcentaje|floatformat:"-2" }} %{% else %}—{% endif %}</td>
+          <td class="acciones-fila">
+            {# 3 acciones: menú de tres puntos (design.md §9). Una cursada eliminada no tiene acciones #}
+            {% if c.id_estado_id != 3 %}
+            <button type="button" class="icon-btn btn-menu-carrera" title="Acciones"
+                    aria-label="Acciones de {{ c.carrera.descripcion }}"
+                    data-id="{{ c.carrera_id }}" data-nombre="{{ c.carrera.descripcion }}"
+                    data-estado="{{ c.id_estado_id }}" data-beca="{{ c.beca_porcentaje|floatformat:'-2' }}">
+              <span class="material-icons">more_vert</span>
+            </button>
             {% endif %}
-            <p><b>Ciudad:</b></p>
-            <p class="dato">{{ ciudad_nombre }}</p>
-        </div>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5"><div class="state-box"><p class="titulo">Todavía no cursa ninguna carrera.</p><p>Se agrega desde Editar datos o desde el listado de alumnos.</p></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Menú de acciones de una carrera (uno solo, se ubica junto al botón) -->
+  <div id="menuCarreraFicha" class="dropdown-menu hidden">
+    <button type="button" data-accion="estado"><span class="material-icons">swap_horiz</span> Cambiar estado</button>
+    <button type="button" data-accion="beca"><span class="material-icons">percent</span> Beca</button>
+    <button type="button" data-accion="quitar" class="peligro"><span class="material-icons">remove_circle_outline</span> Quitar carrera</button>
+  </div>
+
+  <!-- Sesión 77: historial de estados de sus carreras (pedido de los docentes) -->
+  <section class="card card-cuerpo">
+    <div class="titulo-con-accion">
+      <p class="fieldset-title">Historial de estados</p>
+      <button type="button" class="btn btn-secondary btn-sm" id="btnExportarHistorialEstados">
+        <span class="material-icons">download</span>Exportar
+      </button>
     </div>
+    <table id="tablaHistorialEstados">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Carrera</th>
+          <th>Cambio</th>
+          <th>Motivo</th>
+          <th>Usuario</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for h in historial_estados %}
+        <tr>
+          <td data-sort-value="{{ h.fecha|date:'c' }}">{{ h.fecha|date:"d/m/Y" }}<span class="dato-secundario">{{ h.fecha|date:"H:i" }}</span></td>
+          <td><span class="chip chip-carrera"><span class="dot" style="background:{{ h.cursada.carrera.color|default:'transparent' }}"></span>{{ h.cursada.carrera.descripcion }}</span></td>
+          <td>{% if h.estado_anterior %}{% include "alumnos/_chip_estado.html" with estado=h.estado_anterior %} → {% else %}<span class="dato-secundario">Inscripción</span> {% endif %}{% include "alumnos/_chip_estado.html" with estado=h.estado_nuevo %}</td>
+          <td>{{ h.motivo.descripcion|default:"—" }}</td>
+          <td>{{ h.usuario_nombre|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5"><div class="state-box"><p class="titulo">Sin cambios de estado registrados.</p><p>El historial se guarda desde el 12/12/2026. Lo anterior: la última baja o el egreso, en la tabla de Carreras.</p></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ALU-28: documentación del alumno -->
+  <section class="card card-cuerpo" id="documentosFicha">
+    <div class="titulo-con-accion">
+      <p class="fieldset-title">Documentación</p>
+      <button type="button" class="btn btn-secondary btn-sm" id="btnAgregarDocumento">
+        <span class="material-icons">upload_file</span> Agregar documento
+      </button>
+    </div>
+    <table id="tablaDocumentos">
+      <thead>
+        <tr>
+          <th>Documento</th>
+          <th class="num">Tamaño</th>
+          <th>Subido</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="documentos-contenido"></tbody>
+    </table>
+  </section>
+
+  <section class="card card-cuerpo">
+    <div class="titulo-con-accion">
+      <p class="fieldset-title">Mensajes</p>
+      <label class="switch" title="Si se apaga, no se le manda ningún aviso por correo ni por WhatsApp. Los comprobantes de pago siguen llegando.">
+        <input type="checkbox" id="recibeMensajes" disabled>
+        <span class="pista"></span>
+        <span>Recibe mensajes</span>
+      </label>
+    </div>
+    <div class="aviso aviso-aviso" id="avisoBajaMensajes" hidden></div>
+    <table id="tablaMensajesFicha">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Mensaje</th>
+          <th>Canal</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody id="mensajes-contenido"></tbody>
+    </table>
+  </section>
+
+  <section class="card card-cuerpo">
+    <p class="fieldset-title">Historial de cambios</p>
+    <table id="tablaHistorial">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Acción</th>
+          <th>Detalle</th>
+          <th>Usuario</th>
+        </tr>
+      </thead>
+      <tbody id="historial-contenido"></tbody>
+    </table>
+  </section>
+
 </div>
 
-<!-- Historial de cambios -->
-<div class="card-body" style="margin-top:1.5rem; max-width:900px;">
-    <h3 style="display:flex; align-items:center; gap:0.5rem;">
-        <span class="material-icons" style="font-size:1.2rem; color:var(--color-primary);">history</span>
-        Historial de cambios
-    </h3>
-    <div id="historial-contenido">
-        <p style="color:var(--text-muted); font-size:0.9rem;">Cargando...</p>
+
+<!-- Modal: agregar documento (ALU-28) -->
+<div class="modal" id="modalDocumento" role="dialog" aria-modal="true" aria-labelledby="documentoTitulo" style="display:none">
+  <form class="modal-content con-partes angosto" id="formDocumento" novalidate>
+    <div class="modal-header">
+      <h2 class="modal-title" id="documentoTitulo">Agregar documento</h2>
     </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="documentoTipo">Qué es <span class="required">*</span></label>
+        <select id="documentoTipo" class="form-control"></select>
+        <span class="error-msg" id="error-documentoTipo"></span>
+      </div>
+      <div class="field">
+        <label for="documentoDescripcion">Aclaración</label>
+        <input type="text" id="documentoDescripcion" class="form-control" maxlength="150" placeholder="Ej.: frente y dorso">
+      </div>
+      <div class="field">
+        <label for="documentoArchivo">Archivo <span class="required">*</span></label>
+        <input type="file" id="documentoArchivo" class="form-control" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+        <span class="helper">PDF, JPG o PNG, hasta 5 MB.</span>
+        <span class="error-msg" id="error-documentoArchivo"></span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarDocumento">Cancelar</button>
+      <button type="submit" class="btn btn-primary" id="btnGuardarDocumento">Subir documento</button>
+    </div>
+  </form>
 </div>
 
-<script src="{% static 'shared/js/quitar-carrera.js' %}?v=1"></script>
-<script>
-// Quitar carrera desde la ficha (ver shared/js/quitar-carrera.js)
-document.querySelectorAll("#tablaCarrerasFicha .btn-quitar-carrera").forEach(btn => {
-  btn.addEventListener("click", async () => {
-    const r = await quitarCarrera({{ alumno.id_alumno }}, btn.dataset.id, btn.dataset.nombre);
-    if (r) setTimeout(() => window.location.reload(), 900);
-  });
-});
-</script>
-<script>
-(function () {
-  const alumnoId = "{{ alumno.id_alumno }}";
-  const API = "http://127.0.0.1:8000";
+<!-- Modal: beca de una cursada (COB-22) -->
+<div class="modal" id="modalBeca" role="dialog" aria-modal="true" aria-labelledby="becaTitulo" style="display:none">
+  <form class="modal-content con-partes angosto" id="formBeca" novalidate>
+    <div class="modal-header">
+      <h2 class="modal-title" id="becaTitulo">Beca</h2>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="becaPorcentaje">Porcentaje de beca sobre la cuota mensual</label>
+        <input type="number" id="becaPorcentaje" class="form-control" min="0" max="100" step="0.01" inputmode="decimal">
+        <span class="helper">De 0 a 100. No se aplica a la inscripción ni al recargo. Las cuotas sin pagar pasan al precio con la beca nueva; con 100 % quedan pagadas.</span>
+        <span class="error-msg" id="error-becaPorcentaje"></span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarBeca">Cancelar</button>
+      <button type="submit" class="btn btn-primary" id="btnGuardarBeca">Guardar beca</button>
+    </div>
+  </form>
+</div>
 
-  const ICONOS = {
-    ALTA:         { icon: "person_add",  color: "#16a34a", bg: "#dcfce7" },
-    MODIFICACION: { icon: "edit",        color: "#d97706", bg: "#fef3c7" },
-    BAJA:         { icon: "person_off",  color: "#dc2626", bg: "#fee2e2" },
-    COBRO:        { icon: "payments",    color: "#7c3aed", bg: "#ede9fe" },
-  };
+{% endblock %}
 
-  async function cargarHistorial() {
-    const token = localStorage.getItem("sigeco_access");
-    if (!token) return;
-
-    const res = await fetch(
-      `${API}/api/auditoria/?entidad=alumno&entidad_id=${alumnoId}&limit=50`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) { document.getElementById("historial-contenido").innerHTML = '<p style="color:var(--text-muted)">Sin registros.</p>'; return; }
-
-    const respuesta = await res.json();
-    const data = respuesta.resultados || [];
-    const cont = document.getElementById("historial-contenido");
-
-    if (!data.length) {
-      cont.innerHTML = '<p style="color:var(--text-muted); font-size:0.88rem;">Sin registros de cambios para este alumno.</p>';
-      return;
-    }
-
-    cont.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:0.6rem; margin-top:0.5rem;">
-        ${data.map(r => {
-          const cfg   = ICONOS[r.accion] || { icon: "info", color: "#6b7280", bg: "#f3f4f6" };
-          const fecha = new Date(r.fecha).toLocaleString("es-AR", {
-            day: "2-digit", month: "2-digit", year: "numeric",
-            hour: "2-digit", minute: "2-digit"
-          });
-          return `
-            <div style="display:flex; align-items:flex-start; gap:0.75rem; padding:0.65rem 0.75rem;
-                        background:#fafafa; border:1px solid #e5e7eb; border-radius:10px;">
-              <div style="width:32px; height:32px; border-radius:8px; background:${cfg.bg};
-                          display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                <span class="material-icons" style="font-size:1rem; color:${cfg.color};">${cfg.icon}</span>
-              </div>
-              <div style="flex:1; min-width:0;">
-                <p style="margin:0; font-size:0.88rem; font-weight:600; color:#111827;">${r.descripcion}</p>
-                <p style="margin:0.15rem 0 0; font-size:0.78rem; color:#6b7280;">
-                  ${fecha}${r.usuario_nombre ? ' · ' + r.usuario_nombre : ''}
-                </p>
-              </div>
-              <span style="font-size:0.72rem; font-weight:600; padding:2px 8px; border-radius:20px;
-                           background:${cfg.bg}; color:${cfg.color}; flex-shrink:0; align-self:center;">
-                ${r.accion}
-              </span>
-            </div>`;
-        }).join("")}
-      </div>`;
-  }
-
-  cargarHistorial();
-})();
-</script>
-
+{% block extra_js %}
+<script src="{% static 'shared/js/quitar-carrera.js' %}?v=4"></script>
+<script src="{% static 'shared/js/cambio-estado.js' %}?v=3"></script>
+<script src="{% static 'shared/js/alumno_ficha.js' %}?v=9"></script>
+<script src="{% static 'shared/js/alumno_documentos.js' %}?v=1"></script>
 {% endblock %}

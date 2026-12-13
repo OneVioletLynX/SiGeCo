@@ -1,0 +1,2 @@
+{# Chip de estado de una cursada: mismo tono en Carreras y en el historial de la ficha #}
+<span class="chip {% if estado.id_estado == 1 %}chip-ok{% elif estado.id_estado == 5 %}chip-info{% else %}chip-neutro{% endif %}"><span class="dot"></span>{{ estado.descripcion }}</span>

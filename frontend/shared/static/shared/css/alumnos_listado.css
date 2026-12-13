@@ -1,0 +1,13 @@
+﻿/* Alumnos, listado: solo disposición propia de la pantalla (design.md §15).
+   Botones, campos, chips, modal, menú y tabla vienen de style.css. */
+.alumnos-page { max-width: 1200px; margin: 0 auto; }
+#ac-carreras-actuales-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+#ac-carreras-actuales-lista .chip + .chip { margin-left: 0; }
+
+/* Columnas del listado (ALU-26): contacto e ingreso se ocultan en pantallas
+   chicas; la deuda vencida va en rojo (mismo tono que "Vencido" en la ficha). */
+#tablaAlumnos th { white-space: nowrap; }
+#tablaAlumnos .deuda-monto { color: var(--color-danger-text); font-weight: 600; }
+@media (max-width: 1023px) {
+  #tablaAlumnos .col-secundaria { display: none; }
+}
