@@ -17,7 +17,22 @@ if str(SIGECO_ROOT_DIR) not in sys.path:
 SECRET_KEY = os.environ.get('SECRET_KEY')
 DEBUG       = os.environ.get('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+# Direcciones (NUC-11): para instalarlo en otra máquina se cambian en el .env.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]
+# Dirección del backend que usa el navegador (window.API_BASE en las plantillas)
+BACKEND_URL = os.environ.get('BACKEND_URL', 'http://127.0.0.1:8000').rstrip('/')
+
+# HTTPS (NUC-12): igual que en el backend. HTTPS=True en el .env cuando se
+# sirva por https; DETRAS_DE_PROXY=True si el https lo atiende un proxy.
+if os.environ.get('HTTPS', 'False') == 'True':
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE    = True
+    SECURE_SSL_REDIRECT   = os.environ.get('REDIRIGIR_A_HTTPS', 'True') == 'True'
+    SECURE_HSTS_SECONDS   = int(os.environ.get('HSTS_SEGUNDOS', '3600'))
+    if os.environ.get('DETRAS_DE_PROXY', 'False') == 'True':
+        SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    # HSTS solo para este dominio y sin lista de precarga (ver backend)
+    SILENCED_SYSTEM_CHECKS = ['security.W005', 'security.W021']
 
 # =====================================================
 # APLICACIONES INSTALADAS
@@ -75,6 +90,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'frontend.contexto.direcciones',
             ],
         },
     },
@@ -104,13 +120,31 @@ STATIC_URL  = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'shared' / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Logs (NUC-16): avisos y errores (PDF, fichas) en frontend/logs/frontend.log,
+# rota solo (5 MB x 5). LOG_DIR en el .env para cambiar la carpeta.
+LOG_DIR = Path(os.environ.get('LOG_DIR', str(BASE_DIR / 'logs')))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'linea': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'}},
+    'handlers': {
+        'consola': {'class': 'logging.StreamHandler', 'formatter': 'linea'},
+        'archivo': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'frontend.log'),
+            'maxBytes': 5 * 1024 * 1024, 'backupCount': 5,
+            'encoding': 'utf-8', 'formatter': 'linea',
+        },
+    },
+    'root': {'handlers': ['consola', 'archivo'], 'level': 'WARNING'},
+}
+
 # =====================================================
 # CORS — solo acepta requests internos
 # =====================================================
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:8000",
-    "http://127.0.0.1:8000",
-]
+CORS_ALLOWED_ORIGINS = [o.strip().rstrip('/') for o in os.environ.get(
+    'CORS_ALLOWED_ORIGINS', 'http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()]
 CORS_ALLOW_CREDENTIALS = True
 
 # =====================================================

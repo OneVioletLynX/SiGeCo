@@ -1,174 +1,139 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SiGeCo - Iniciar Sesión</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-    {% load static %}
-    <link rel="stylesheet" href="{% static 'shared/css/style.css' %}">
-    <link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
-    <style>body { margin: 0; }</style>
-</head>
-<body class="auth-body">
-    <div class="auth-card">
-        <div class="auth-brand">
-            <span class="material-icons">school</span>
-            <span class="name">SiGeCo</span>
-        </div>
+{% extends "shared/acceso_base.html" %}
+{% load static %}
 
-        <h1>Bienvenido</h1>
-        <p class="subtitle">Ingresá tus credenciales para continuar.</p>
+{% block title %}Iniciar sesión{% endblock %}
 
-        <div id="errorMsg" class="auth-alert"></div>
+{% block content %}
+<h1>Iniciar sesión</h1>
+<p class="contexto">Ingresá con tu usuario y contraseña.</p>
 
-        <form id="loginForm">
-            <div class="auth-field">
-                <label for="floatingUsername">Usuario</label>
-                <input type="text" name="username" id="floatingUsername"
-                    autocomplete="username" required autofocus>
-            </div>
-            <div class="auth-field">
-                <label for="floatingPassword">Contraseña</label>
-                <input type="password" name="password" id="floatingPassword"
-                    autocomplete="current-password" required>
-            </div>
-            <button type="submit" class="auth-btn" id="btnIngresar">INGRESAR</button>
-        </form>
+<div class="aviso aviso-error" id="errorMsg" role="alert" hidden></div>
 
-        <div class="auth-links">
-            <a href="/olvide-password/">¿Olvidaste tu contraseña?</a>
-        </div>
+<form id="loginForm" novalidate>
+  <div class="field">
+    <label for="usuario">Usuario <span class="required">*</span></label>
+    <input class="form-control" type="text" name="username" id="usuario" autocomplete="username" required autofocus>
+    <span class="error-msg" id="error-usuario"></span>
+  </div>
+  <div class="field">
+    <label for="clave">Contraseña <span class="required">*</span></label>
+    <div class="campo-clave">
+      <input class="form-control" type="password" name="password" id="clave" autocomplete="current-password" required>
+      <button type="button" class="icon-btn sin-borde" id="verClave" title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+        <span class="material-icons">visibility</span>
+      </button>
     </div>
+    <span class="error-msg" id="error-clave"></span>
+  </div>
+  <button type="submit" class="btn btn-primary btn-bloque" id="btnIngresar">Ingresar</button>
+</form>
 
-    <script>
-    document.addEventListener("DOMContentLoaded", () => {
+<div class="acceso-enlaces">
+  <a href="{% url 'usuarios_front:olvide_password' %}">¿Olvidaste tu contraseña?</a>
+</div>
+{% endblock %}
 
-        // Si ya hay sesión guardada, volver a entrar sin pedir contraseña.
-        // El middleware del frontend manda acá con ?sesion=expirada (token
-        // vencido → se intenta renovar con el refresh) o ?sesion=invalida
-        // (token que no sirve → se descarta). Sin este manejo, un token
-        // inválido en localStorage generaba un bucle login ↔ inicio.
-        const params        = new URLSearchParams(window.location.search);
-        const motivoSesion  = params.get("sesion");
-        const tokenGuardado = localStorage.getItem("sigeco_access");
+{% block extra_js %}
+<script src="{% static 'shared/js/acceso.js' %}?v=1"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // La sesión vive en cookies HttpOnly que pone el backend (ADM-04): esta
+  // página no ve los tokens. Si en este navegador ya se había entrado (queda
+  // el rol guardado), se intenta renovar la sesión con la cookie de refresh
+  // y, si el servidor la acepta, se entra sin pedir contraseña. El middleware
+  // del frontend manda acá con ?sesion=expirada (renovar) o ?sesion=invalida
+  // (descartar).
+  const params       = new URLSearchParams(window.location.search);
+  const motivoSesion = params.get("sesion");
+  const API          = window.API_BASE + "";
 
-        function limpiarSesion() {
-            ["sigeco_access", "sigeco_refresh", "sigeco_rol", "sigeco_nombre", "sigeco_permisos"]
-                .forEach(k => localStorage.removeItem(k));
-            document.cookie = "sigeco_access=; path=/; max-age=0";
-        }
-        function entrarCon(token) {
-            document.cookie = `sigeco_access=${token}; path=/; SameSite=Lax`;
-            // Volver a la página donde estaba (solo rutas internas)
-            const destino = params.get("next");
-            window.location.href = destino && destino.startsWith("/") && !destino.startsWith("//")
-                ? destino
-                : "http://127.0.0.1:8001/inicio/";
-        }
-        function tokenVencido(token) {
-            try {
-                const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-                return !payload.exp || payload.exp * 1000 <= Date.now();
-            } catch { return true; }
-        }
-        async function renovar() {
-            const refresh = localStorage.getItem("sigeco_refresh");
-            if (!refresh) return null;
-            try {
-                const resp = await fetch("http://127.0.0.1:8000/api/token/refresh/", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ refresh }),
-                });
-                if (!resp.ok) return null;
-                const data = await resp.json();
-                if (!data.access) return null;
-                localStorage.setItem("sigeco_access", data.access);
-                if (data.refresh) localStorage.setItem("sigeco_refresh", data.refresh);
-                return data.access;
-            } catch { return null; }
-        }
+  function limpiarSesion() {
+    ["sigeco_access", "sigeco_refresh", "sigeco_rol", "sigeco_nombre", "sigeco_permisos", "sigeco_ultima_actividad"]
+      .forEach(k => localStorage.removeItem(k));
+    fetch(`${API}/usuarios/api/logout/`, { method: "POST", credentials: "include" }).catch(() => {});
+  }
+  function entrar() {
+    // Volver a la página donde estaba (solo rutas internas)
+    const destino = params.get("next");
+    window.location.href = destino && destino.startsWith("/") && !destino.startsWith("//")
+      ? destino
+      : "/inicio/";
+  }
+  async function renovar() {
+    try {
+      const resp = await fetch(`${API}/api/token/refresh/`, { method: "POST", credentials: "include" });
+      return resp.ok;
+    } catch { return false; }
+  }
 
-        if (motivoSesion === "invalida") {
-            limpiarSesion();
-        } else if (tokenGuardado) {
-            if (!tokenVencido(tokenGuardado) && motivoSesion !== "expirada") {
-                entrarCon(tokenGuardado);
-                return;
-            }
-            renovar().then(nuevo => {
-                if (nuevo) entrarCon(nuevo);
-                else limpiarSesion();
-            });
-        }
+  // ADM-28: más de MINUTOS_INACTIVIDAD sin usar el sistema → no se vuelve a entrar solo.
+  // Mismo valor que en auth.js (esta página no lo carga).
+  const MINUTOS_INACTIVIDAD = 30;
+  const ultimaActividad = Number(localStorage.getItem("sigeco_ultima_actividad") || 0);
+  const inactiva = !!ultimaActividad && Date.now() - ultimaActividad > MINUTOS_INACTIVIDAD * 60000;
 
-        const form        = document.getElementById("loginForm");
-        const errorMsg     = document.getElementById("errorMsg");
-        const btnIngresar = document.getElementById("btnIngresar");
+  if (motivoSesion === "invalida" || motivoSesion === "inactividad" || inactiva) {
+    limpiarSesion();
+  } else if (localStorage.getItem("sigeco_rol")) {
+    renovar().then(ok => { if (ok) entrar(); else limpiarSesion(); });
+  }
+  if (motivoSesion === "inactividad" || inactiva) {
+    Acceso.aviso("errorMsg", "info", "Cerramos tu sesión.", `Pasaron más de ${MINUTOS_INACTIVIDAD} minutos sin usar el sistema. Volvé a ingresar para seguir.`);
+  } else if (motivoSesion === "expirada" && !localStorage.getItem("sigeco_rol")) {
+    Acceso.aviso("errorMsg", "info", "Tu sesión terminó.", "Volvé a ingresar para seguir.");
+  }
 
-        function mostrarError(msg) {
-            errorMsg.textContent = msg;
-            errorMsg.classList.add("error");
-        }
+  Acceso.botonVerClave("verClave", "clave");
 
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            errorMsg.classList.remove("error");
-            errorMsg.textContent = "";
+  const form = document.getElementById("loginForm");
+  const btn  = document.getElementById("btnIngresar");
 
-            const username = document.getElementById("floatingUsername").value.trim();
-            const password = document.getElementById("floatingPassword").value;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    Acceso.limpiar(form, "errorMsg");
 
-            if (!username || !password) {
-                mostrarError("Completá usuario y contraseña.");
-                return;
-            }
+    const username = document.getElementById("usuario").value.trim();
+    const password = document.getElementById("clave").value;
+    let ok = true;
+    if (!username) { Acceso.errorCampo("usuario", "Escribí tu usuario."); ok = false; }
+    if (!password) { Acceso.errorCampo("clave", "Escribí tu contraseña."); ok = false; }
+    if (!ok) return;
 
-            btnIngresar.disabled    = true;
-            btnIngresar.textContent = "Ingresando...";
+    const liberar = Acceso.ocupado(btn, "Ingresando…");
+    try {
+      const response = await fetch(API + "/usuarios/api/login/", {
+        method:      "POST",
+        headers:     { "Content-Type": "application/json" },
+        credentials: "include",
+        body:        JSON.stringify({ username, password }),
+      });
 
-            try {
-                const response = await fetch("http://127.0.0.1:8000/usuarios/api/login/", {
-                    method:      "POST",
-                    headers:     { "Content-Type": "application/json" },
-                    credentials: "include",
-                    body:        JSON.stringify({ username, password }),
-                });
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        Acceso.aviso("errorMsg", "error", "No se pudo ingresar.", "El servidor tuvo un problema; probá de nuevo en un momento.");
+        return;
+      }
+      const data = await response.json();
 
-                const contentType = response.headers.get("content-type");
-                if (!contentType || !contentType.includes("application/json")) {
-                    mostrarError("Error interno del servidor.");
-                    return;
-                }
-
-                const data = await response.json();
-
-                if (response.ok) {
-                    localStorage.setItem("sigeco_access",   data.access);
-                    localStorage.setItem("sigeco_refresh",  data.refresh);
-                    localStorage.setItem("sigeco_rol",      data.rol);
-                    localStorage.setItem("sigeco_nombre",   data.nombre);
-                    localStorage.setItem("sigeco_permisos", JSON.stringify(data.permisos));
-
-                    // Cookie para el middleware del frontend
-                    document.cookie = `sigeco_access=${data.access}; path=/; SameSite=Lax`;
-
-                    window.location.href = "http://127.0.0.1:8001/inicio/";
-                } else {
-                    mostrarError(data.error || "No se pudo iniciar sesión.");
-                }
-
-            } catch (err) {
-                mostrarError("Error de conexión con el servidor.");
-            } finally {
-                btnIngresar.disabled    = false;
-                btnIngresar.textContent = "INGRESAR";
-            }
-        });
-    });
-    </script>
-</body>
-</html>
+      if (response.ok) {
+        // Los tokens ya quedaron en cookies HttpOnly (las puso el backend).
+        // Acá solo se guardan los datos de pantalla, y se borran los tokens
+        // que pudo dejar la versión anterior.
+        localStorage.removeItem("sigeco_access");
+        localStorage.removeItem("sigeco_refresh");
+        localStorage.setItem("sigeco_rol",      data.rol);
+        localStorage.setItem("sigeco_nombre",   data.nombre);
+        localStorage.setItem("sigeco_permisos", JSON.stringify(data.permisos));
+        entrar();
+        return;
+      }
+      Acceso.aviso("errorMsg", "error", "No se pudo ingresar.", data.error || "Revisá el usuario y la contraseña.");
+    } catch (err) {
+      Acceso.aviso("errorMsg", "error", "Sin conexión.", "No se pudo conectar con el servidor.");
+    } finally {
+      liberar();
+    }
+  });
+});
+</script>
+{% endblock %}

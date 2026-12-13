@@ -1,0 +1,14 @@
+{% extends "shared/acceso_base.html" %}
+{# Página de error propia (NUC-47): Django la usa solo con DEBUG=False #}
+
+{% block title %}No tenés permiso para ver esto{% endblock %}
+
+{% block content %}
+<p class="subtitulo">Error 403</p>
+<h1>No tenés permiso para ver esto</h1>
+<p class="contexto">Tu usuario no tiene acceso a esta sección. Si lo necesitás, pedíselo a quien administra el sistema.</p>
+<div class="acceso-acciones">
+  <a href="/inicio/" class="btn btn-primary btn-bloque"><span class="material-icons">home</span>Ir al inicio</a>
+  <button type="button" class="btn btn-ghost btn-bloque" onclick="history.back()">Volver a la página anterior</button>
+</div>
+{% endblock %}

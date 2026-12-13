@@ -1,0 +1,28 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <script>window.API_BASE = "{{ BACKEND_URL|escapejs }}";</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SiGeCo{% endblock %} · SiGeCo</title>
+  <link rel="icon" href="{% static 'shared/favicon.svg' %}" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'shared/css/style.css' %}?v=29">
+  <link rel="stylesheet" href="{% static 'shared/css/acceso.css' %}?v=3">
+</head>
+<body class="acceso-body">
+  {# Pantallas sin sesión (ingreso, contraseña) y de error: una tarjeta centrada #}
+  <main class="card acceso-card">
+    <div class="acceso-marca">
+      <span class="icono"><span class="material-icons">school</span></span>
+      <div>
+        <p class="nombre">SiGeCo</p>
+        <p class="detalle">Sistema de Gestión de Cobros</p>
+      </div>
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,41 @@
+/* Pantallas sin sesión (ingreso, contraseñas) y de error: solo disposición.
+   Los componentes (campo, botón, aviso) son los de style.css. */
+.acceso-body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  background: var(--color-primary);
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  color: var(--text-color);
+}
+.acceso-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px 28px;
+  box-sizing: border-box;
+  box-shadow: var(--shadow-modal);
+}
+.acceso-marca { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.acceso-marca .icono {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-primary-light); color: var(--color-primary);
+}
+.acceso-marca .nombre { margin: 0; font-size: 1.125rem; font-weight: 800; color: var(--color-primary); line-height: 1.2; }
+.acceso-marca .detalle { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+.acceso-card h1 { margin: 0 0 4px; font-size: 1.5rem; font-weight: 800; color: var(--text-title-color); }
+.acceso-card .contexto { margin: 0 0 20px; font-size: 0.875rem; color: var(--text-muted); }
+.acceso-card form { display: flex; flex-direction: column; gap: 16px; }
+.acceso-card .aviso { margin-bottom: 16px; }
+.acceso-card .btn-bloque { width: 100%; justify-content: center; }
+.acceso-enlaces { margin-top: 20px; text-align: center; font-size: 0.875rem; }
+.acceso-enlaces a { color: var(--color-primary); font-weight: 700; text-decoration: none; }
+.acceso-enlaces a:hover { text-decoration: underline; }
+.acceso-card > .subtitulo { margin-bottom: 4px; }
+.acceso-acciones { display: flex; flex-direction: column; gap: 8px; }
+.acceso-card .error-msg:empty { display: none; }

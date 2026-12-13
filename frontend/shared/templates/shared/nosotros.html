@@ -5,224 +5,125 @@
 
 {% block extra_css %}
 <style>
-  .nosotros-wrapper { max-width: 720px; }
-
-  .nosotros-card {
-    background: #fff;
-    border: 1px solid var(--border-color);
-    border-radius: 14px;
-    box-shadow: var(--shadow-soft);
-    padding: 2rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .nosotros-card-header {
-    display: flex;
-    align-items: center;
-    gap: 1.2rem;
-    margin-bottom: 1.75rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border-color);
-  }
-
-  .nosotros-logo {
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
-    background: var(--color-primary-light);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    overflow: hidden;
-  }
-  .nosotros-logo img { width: 100%; height: 100%; object-fit: contain; }
-  .nosotros-logo .material-icons { font-size: 2rem; color: var(--color-primary); }
-
-  .nosotros-titulo { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--text-title-color); }
-  .nosotros-subtitulo { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
-
-  .nosotros-editar {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: var(--color-primary);
-    text-decoration: none;
-    padding: 0.5rem 0.85rem;
-    border-radius: 8px;
-    border: 1.5px solid var(--border-color);
-    white-space: nowrap;
-  }
-  .nosotros-editar:hover { background: var(--background-hover); border-color: var(--color-primary); }
-  .nosotros-editar .material-icons { font-size: 1.05rem; }
-
-  .nosotros-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
-
-  .nosotros-label {
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    margin: 0 0 0.3rem;
-  }
-  .nosotros-valor { font-size: 0.95rem; color: var(--text-color); margin: 0 0 1.1rem; }
-  .nosotros-valor:last-child { margin-bottom: 0; }
-  .nosotros-valor a { color: var(--color-primary); text-decoration: none; }
-  .nosotros-valor a:hover { text-decoration: underline; }
-  .nosotros-valor.sin-configurar { color: var(--text-muted); font-style: italic; }
-
-  .nosotros-error {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: var(--color-danger-light);
-    color: var(--color-danger);
-    border-radius: 10px;
-    padding: 0.85rem 1rem;
-    font-size: 0.9rem;
-    margin-bottom: 1.5rem;
-  }
-  .nosotros-error .material-icons { font-size: 1.2rem; }
-
-  .nosotros-ayuda-icono {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--color-info-light);
-    color: var(--color-info-dark);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
+  /* Solo disposición: los componentes son los de style.css */
+  .nosotros-page { max-width: 820px; }
+  .nosotros-instituto { display: flex; align-items: center; gap: 16px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); }
+  .nosotros-instituto h2 { margin: 0; font-size: 1.125rem; font-weight: 800; color: var(--text-title-color); }
+  .nosotros-instituto p { margin: 2px 0 0; font-size: 0.875rem; color: var(--text-muted); }
+  .nosotros-logo { width: 56px; height: 56px; flex-shrink: 0; object-fit: contain; border-radius: 12px; background: var(--color-primary-light); }
+  .nosotros-page .card + .card { margin-top: 24px; }
+  .nosotros-page .aviso { margin-bottom: 24px; }
+  .nosotros-ayuda { border: 0; margin: 0; padding: 0; }
+  .nosotros-icono { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--color-info-light); color: var(--color-info-dark); }
+  .nosotros-ayuda a { color: var(--color-primary); font-weight: 700; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="nosotros-wrapper">
+<div class="nosotros-page">
 
-  <div class="form-header">
-    <h1>Nosotros</h1>
-  </div>
-
-  <div id="nosotrosError" class="nosotros-error hidden">
-    <span class="material-icons">error_outline</span>
-    <span>No se pudo cargar la información del instituto. Verificá tu conexión y volvé a intentar.</span>
-  </div>
-
-  <!-- Card institución -->
-  <div class="nosotros-card">
-
-    <div class="nosotros-card-header">
-      <div class="nosotros-logo">
-        <img src="{% static 'shared/assets/logoCentroUni.png' %}" alt="Logo del instituto"
-             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-        <span class="material-icons" style="display:none;">business</span>
-      </div>
-      <div>
-        <h2 id="nombreInstituto" class="nosotros-titulo">Cargando…</h2>
-        <p class="nosotros-subtitulo">Sistema de Gestión y Control (SiGeCo)</p>
-      </div>
-      <a id="linkEditarConfig" href="{% url 'usuarios_front:admin_config' %}" class="nosotros-editar hidden">
-        <span class="material-icons">edit</span> Editar
+  <header class="page-header">
+    <div>
+      <h1>Nosotros</h1>
+      <p class="contexto">Datos del instituto y a quién consultar por el sistema.</p>
+    </div>
+    <div class="acciones">
+      <a href="{% url 'usuarios_front:admin_config' %}" class="btn btn-secondary oculto" id="linkEditarConfig">
+        <span class="material-icons">edit</span>Editar datos del instituto
       </a>
     </div>
+  </header>
 
-    <div class="nosotros-grid">
-
-      <div>
-        <p class="nosotros-label">Correo de contacto</p>
-        <p id="emailContacto" class="nosotros-valor">Cargando…</p>
-
-        <p class="nosotros-label">Teléfono</p>
-        <p id="telefonoContacto" class="nosotros-valor">Cargando…</p>
-
-        <p class="nosotros-label">Sitio web</p>
-        <p id="sitioWebContacto" class="nosotros-valor">Cargando…</p>
-      </div>
-
-      <div>
-        <p class="nosotros-label">Dirección</p>
-        <p id="direccionContacto" class="nosotros-valor">Cargando…</p>
-
-        <p class="nosotros-label">Versión del sistema</p>
-        <p class="nosotros-valor">SiGeCo v1.0</p>
-      </div>
-
-    </div>
+  <div class="aviso aviso-error" id="nosotrosError" role="alert" hidden>
+    <span class="material-icons">error_outline</span>
+    <span><strong>No se pudo cargar.</strong> No se pudieron traer los datos del instituto.</span>
+    <button type="button" class="btn btn-secondary btn-sm aviso-accion" id="btnReintentar">Reintentar</button>
   </div>
 
-  <!-- Card ayuda / soporte -->
-  <div class="nosotros-card">
-    <div class="nosotros-card-header" style="margin-bottom:0; padding-bottom:0; border-bottom:none;">
-      <div class="nosotros-ayuda-icono">
-        <span class="material-icons">support_agent</span>
-      </div>
+  <section class="card card-cuerpo">
+    <div class="nosotros-instituto">
+      <img class="nosotros-logo" src="{% static 'shared/assets/logoCentroUni.png' %}" alt="" id="nosotrosLogo">
       <div>
-        <h2 class="nosotros-titulo" style="font-size:1.05rem;">¿Necesitás ayuda?</h2>
-        <p class="nosotros-subtitulo">
-          Para dudas o problemas con el sistema, escribí a
-          <span id="ayudaEmailWrapper" class="hidden"><a id="ayudaEmailLink" href="#">este correo</a>.</span>
-          <span id="ayudaEmailFallback">el correo de contacto del instituto (ver arriba).</span>
-        </p>
+        <h2 id="nosotrosNombre">Cargando…</h2>
+        <p>SiGeCo, Sistema de Gestión de Cobros</p>
       </div>
     </div>
-  </div>
+
+    <dl class="lista-datos">
+      <div><dt>Correo de contacto</dt><dd id="emailContacto">—</dd></div>
+      <div><dt>Teléfono</dt><dd id="telefonoContacto">—</dd></div>
+      <div><dt>Sitio web</dt><dd id="sitioWebContacto">—</dd></div>
+      <div><dt>Dirección</dt><dd id="direccionContacto">—</dd></div>
+      <div><dt>Versión del sistema</dt><dd>SiGeCo 1.0</dd></div>
+    </dl>
+  </section>
+
+  <section class="card card-cuerpo">
+    <div class="nosotros-instituto nosotros-ayuda">
+      <span class="nosotros-icono"><span class="material-icons">support_agent</span></span>
+      <div>
+        <h2>¿Necesitás ayuda?</h2>
+        <p id="textoAyuda">Para dudas o problemas con el sistema, escribí al correo de contacto del instituto.</p>
+      </div>
+    </div>
+  </section>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-(async function () {
-  const metaApi = document.querySelector('meta[name="api-base"]');
-  const BASE_API =
-    (window.API_BASE && String(window.API_BASE).trim()) ||
-    (metaApi ? metaApi.content.trim() : "") ||
-    "http://127.0.0.1:8000";
-
-  const rol = localStorage.getItem("sigeco_rol");
-  if (rol === "ADMIN") {
-    document.getElementById("linkEditarConfig").classList.remove("hidden");
+(function () {
+  const $ = id => document.getElementById(id);
+  if (JSON.parse(localStorage.getItem("sigeco_permisos") || "[]").includes("administracion")) {
+    $("linkEditarConfig").classList.remove("oculto");
   }
+  $("nosotrosLogo").addEventListener("error", e => { e.target.hidden = true; });
 
-  function setValor(id, valor) {
-    const el = document.getElementById(id);
-    if (valor) {
-      el.textContent = valor;
-      el.classList.remove("sin-configurar");
+  // Dato vacío: "—" (design.md §12)
+  function valor(id, texto, enlace) {
+    const el = $(id);
+    el.textContent = "";
+    if (!texto) { el.textContent = "—"; return; }
+    if (enlace) {
+      const a = document.createElement("a");
+      a.href = enlace;
+      a.textContent = texto;
+      if (enlace.startsWith("http")) { a.target = "_blank"; a.rel = "noopener"; }
+      el.appendChild(a);
     } else {
-      el.textContent = "Sin configurar";
-      el.classList.add("sin-configurar");
+      el.textContent = texto;
     }
   }
 
-  try {
-    const resp = await fetch(`${BASE_API}/config/api/`);
-    if (!resp.ok) throw new Error("respuesta no OK");
-    const data = await resp.json();
-
-    document.getElementById("nombreInstituto").textContent = data.nombre || "Centro Universitario";
-    setValor("emailContacto",     data.email_contacto);
-    setValor("telefonoContacto",  data.telefono);
-    setValor("sitioWebContacto",  data.sitio_web);
-    setValor("direccionContacto", data.direccion);
-
-    if (data.email_contacto) {
-      document.getElementById("ayudaEmailLink").href = `mailto:${data.email_contacto}`;
-      document.getElementById("ayudaEmailWrapper").classList.remove("hidden");
-      document.getElementById("ayudaEmailFallback").classList.add("hidden");
+  async function cargar() {
+    $("nosotrosError").hidden = true;
+    try {
+      const resp = await authFetch(`${window.API_BASE}/config/api/`);
+      if (!resp) return;
+      if (!resp.ok) throw new Error(resp.status);
+      const d = await resp.json();
+      $("nosotrosNombre").textContent = d.nombre || "—";
+      valor("emailContacto", d.email_contacto, d.email_contacto ? `mailto:${d.email_contacto}` : null);
+      valor("telefonoContacto", d.telefono, d.telefono ? `tel:${String(d.telefono).replace(/[^\d+]/g, "")}` : null);
+      const web = d.sitio_web ? (/^https?:\/\//i.test(d.sitio_web) ? d.sitio_web : `https://${d.sitio_web}`) : null;
+      valor("sitioWebContacto", d.sitio_web, web);
+      valor("direccionContacto", d.direccion);
+      if (d.email_contacto) {
+        const p = $("textoAyuda");
+        p.textContent = "Para dudas o problemas con el sistema, escribí a ";
+        const a = document.createElement("a");
+        a.href = `mailto:${d.email_contacto}`;
+        a.textContent = d.email_contacto;
+        p.append(a, ".");
+      }
+    } catch (err) {
+      $("nosotrosNombre").textContent = "—";
+      $("nosotrosError").hidden = false;
     }
-  } catch (err) {
-    console.error("No se pudo cargar /config/api/:", err);
-    document.getElementById("nombreInstituto").textContent = "Centro Universitario";
-    ["emailContacto", "telefonoContacto", "sitioWebContacto", "direccionContacto"].forEach(id => setValor(id, null));
-    document.getElementById("nosotrosError").classList.remove("hidden");
   }
+  $("btnReintentar").addEventListener("click", cargar);
+  cargar();
 })();
 </script>
 {% endblock %}

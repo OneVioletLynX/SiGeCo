@@ -1,0 +1,14 @@
+{% extends "shared/acceso_base.html" %}
+{# Página de error propia (NUC-47): Django la usa solo con DEBUG=False #}
+
+{% block title %}No encontramos esa página{% endblock %}
+
+{% block content %}
+<p class="subtitulo">Error 404</p>
+<h1>No encontramos esa página</h1>
+<p class="contexto">La dirección no existe o cambió. Revisá el enlace, o entrá desde el menú.</p>
+<div class="acceso-acciones">
+  <a href="/inicio/" class="btn btn-primary btn-bloque"><span class="material-icons">home</span>Ir al inicio</a>
+  <button type="button" class="btn btn-ghost btn-bloque" onclick="history.back()">Volver a la página anterior</button>
+</div>
+{% endblock %}

@@ -3,14 +3,14 @@ from django.conf import settings
 from django.shortcuts import redirect
 
 # Rutas que no requieren autenticación
-RUTAS_PUBLICAS = ['/', '/login/', '/olvide-password/', '/restablecer-password/']
+RUTAS_PUBLICAS = ['/', '/login/', '/olvide-password/', '/restablecer-password/', '/favicon.ico']
 
 
 def _redirigir_login(motivo, volver_a=None):
-    """Redirige al login borrando la cookie. `motivo` le dice al login qué
-    hacer con el token guardado en localStorage: 'expirada' → intenta
-    renovarlo con el refresh; 'invalida' → lo descarta (evita un bucle
-    login → página → login si el token guardado no sirve)."""
+    """Redirige al login borrando la cookie de acceso. `motivo` le dice al
+    login qué hacer: 'expirada' → intenta renovar la sesión con la cookie de
+    refresh (HttpOnly, ADM-04); 'invalida' → la descarta (evita un bucle
+    login → página → login si la sesión guardada no sirve)."""
     from urllib.parse import urlencode
     params = {'sesion': motivo} if motivo else {}
     if volver_a and motivo == 'expirada':
@@ -76,7 +76,9 @@ class TokenCookieMiddleware:
 
         token = request.COOKIES.get('sigeco_access')
         if not token:
-            return redirect('/')
+            # La cookie de acceso vence sola (max_age) y el navegador la
+            # descarta: el login intenta renovarla con la de refresh.
+            return _redirigir_login('expirada', request.get_full_path())
 
         payload, error = decodificar_token(token)
         if error:
@@ -92,14 +94,14 @@ def requiere_seccion(seccion):
     """Decorador para vistas del frontend que devuelven datos directamente
     (PDF, fichas): exige que el rol del token tenga permiso a la sección."""
     from functools import wraps
-    from django.http import HttpResponseForbidden
+    from django.core.exceptions import PermissionDenied
 
     def deco(vista):
         @wraps(vista)
         def envuelta(request, *args, **kwargs):
             payload = getattr(request, 'jwt_payload', None) or {}
             if seccion not in (payload.get('permisos') or []):
-                return HttpResponseForbidden("No tenés permiso para ver esto.")
+                raise PermissionDenied   # muestra la página 403 del sistema
             return vista(request, *args, **kwargs)
         return envuelta
     return deco

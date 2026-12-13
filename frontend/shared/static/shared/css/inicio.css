@@ -1,0 +1,12 @@
+/* Inicio: solo disposición (los componentes son los de style.css) */
+.inicio-page { display: flex; flex-direction: column; gap: 24px; }
+.inicio-page .kpi-fila { margin-bottom: 0; }
+.inicio-columnas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+.inicio-columnas > section:only-child,
+.inicio-columnas > section:first-child:has(+ section.oculto) { grid-column: 1 / -1; }
+.inicio-accesos { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.inicio-actividad { padding: 8px 20px 12px; }
+.inicio-ver-todo { margin-top: 8px; }
+@media (max-width: 1100px) {
+  .inicio-columnas { grid-template-columns: minmax(0, 1fr); }
+}

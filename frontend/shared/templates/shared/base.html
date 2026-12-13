@@ -2,9 +2,29 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+  <script>window.API_BASE = "{{ BACKEND_URL|escapejs }}";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}SiGeCo{% endblock %}</title>
+  <title>{% block title %}SiGeCo{% endblock %} · SiGeCo</title>
+  <link rel="icon" href="{% static 'shared/favicon.svg' %}" type="image/svg+xml">
+
+  <!-- Menú colapsado y color del instituto antes del primer dibujo (sin parpadeo) -->
+  <script>
+    // Color del instituto (Configuración): el principal y sus dos tonos.
+    window.colorInstituto = function (color) {
+      var r = document.documentElement.style;
+      r.setProperty("--color-primary", color);
+      r.setProperty("--color-primary-dark", "color-mix(in srgb, " + color + " 78%, #000)");
+      r.setProperty("--color-primary-light", "color-mix(in srgb, " + color + " 12%, #fff)");
+    };
+    (function () {
+      try {
+        if (localStorage.getItem("sigeco_menu_colapsado") === "1") document.documentElement.classList.add("menu-colapsado");
+        var c = JSON.parse(sessionStorage.getItem("sigeco_config") || "null");
+        if (c && /^#[0-9a-fA-F]{6}$/.test(c.color_primario || "")) window.colorInstituto(c.color_primario);
+      } catch (_) {}
+    })();
+  </script>
 
   <!-- Tailwind CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -38,8 +58,8 @@
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <!-- Fuente -->
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <!-- CSS propio (chips, alerts, tablas, etc.) -->
-  <link rel="stylesheet" href="{% static 'shared/css/style.css' %}?v=5">
+  <!-- CSS propio (componentes de design.md y el armado de la página) -->
+  <link rel="stylesheet" href="{% static 'shared/css/style.css' %}?v=29">
   <!-- Ocultar ítems de nav por rol antes del primer paint -->
   <style>[data-seccion] { display: none; }</style>
 
@@ -48,261 +68,151 @@
 
 <body class="bg-gray-50 font-sans antialiased">
 
-  <!-- ============================
-       NAVBAR TOP
-       ============================ -->
-  <nav class="fixed top-0 left-0 right-0 z-50 h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 lg:px-6">
+  <a href="#contenido" class="saltar-al-contenido">Ir al contenido</a>
 
-    <a href="{% url 'home' %}" class="flex items-center gap-2 text-brand-600 no-underline">
-      <span class="material-icons text-2xl">school</span>
-      <span class="name text-base font-black tracking-tight">Centro Universitario</span>
+  <!-- ============================
+       BARRA SUPERIOR
+       ============================ -->
+  <header class="app-topbar">
+    <!-- Botón de tres líneas: solo en pantallas chicas (abre el menú desplegable).
+         En la compu se oculta (clase solo-movil) porque repetía "Achicar menú"
+         del pie del menú; pedido del usuario, Sesión 76. -->
+    <button type="button" class="icon-btn sin-borde solo-movil" id="btnMenu" title="Mostrar u ocultar el menú" aria-label="Mostrar u ocultar el menú" aria-controls="sidebar" aria-expanded="true">
+      <span class="material-icons">menu</span>
+    </button>
+
+    <a href="{% url 'home' %}" class="app-marca" title="Inicio">
+      <span class="material-icons">school</span>
+      <span class="name" id="nombreInstituto">SiGeCo</span>
     </a>
 
-    <div class="flex items-center gap-3">
-      <a href="/mi-cuenta/" class="text-right no-underline hover:opacity-80 transition-opacity" title="Mi cuenta">
-        <p id="headerNombreUsuario" class="text-sm font-semibold text-gray-700 leading-tight"></p>
-        <p id="headerRolUsuario"    class="text-xs text-gray-400 leading-tight"></p>
+    <!-- Buscador de alumnos (solo con permiso de Alumnos) -->
+    <div class="buscador-global" id="buscadorGlobal" data-seccion="alumnos" role="search">
+      <span class="material-icons lupa" aria-hidden="true">search</span>
+      <input type="search" class="form-control" id="buscadorGlobalInput" placeholder="Buscar alumno por nombre o DNI"
+        autocomplete="off" aria-label="Buscar alumno por nombre o DNI" aria-controls="buscadorGlobalResultados"
+        aria-expanded="false" aria-autocomplete="list" role="combobox">
+      <ul class="buscador-resultados" id="buscadorGlobalResultados" role="listbox" hidden></ul>
+    </div>
+
+    <div class="app-usuario">
+      <a href="{% url 'usuarios_front:mi_cuenta' %}" class="app-usuario-datos" title="Mi cuenta">
+        <span class="nombre" id="headerNombreUsuario"></span>
+        <span class="rol" id="headerRolUsuario"></span>
       </a>
-      <button id="btnLogout" title="Cerrar sesión"
-        class="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors px-3 py-2 rounded-lg">
-        <span class="material-icons text-xl">logout</span>
+      <button type="button" class="icon-btn sin-borde" id="btnLogout" title="Cerrar sesión" aria-label="Cerrar sesión">
+        <span class="material-icons">logout</span>
       </button>
     </div>
-  </nav>
+  </header>
 
   <!-- ============================
-       SIDEBAR
+       MENÚ LATERAL
        ============================ -->
-  <aside id="sidebar" class="fixed top-16 left-0 z-40 h-[calc(100vh-4rem)] w-64 bg-white border-r border-gray-200 flex flex-col">
-    <nav class="flex-1 overflow-y-auto px-3 py-4">
-      <ul class="space-y-0.5">
-
-        <!-- Carreras -->
+  <aside id="sidebar" class="app-sidebar" aria-label="Menú principal">
+    <nav class="app-menu">
+      <ul>
+        <li>
+          <a href="{% url 'home' %}" class="sidebar-link">
+            <span class="material-icons">home</span><span class="texto">Inicio</span>
+          </a>
+        </li>
         <li data-seccion="carreras">
-          <a href="{% url 'carreras_front:carreras' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">school</span>
-            <span class="text-sm font-semibold">Carreras</span>
+          <a href="{% url 'carreras_front:carreras' %}" class="sidebar-link">
+            <span class="material-icons">school</span><span class="texto">Carreras</span>
           </a>
         </li>
-
-        <!-- Cobros -->
-        <li data-seccion="cobros">
-          <a href="{% url 'cobros_front:listado_cobros' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">payments</span>
-            <span class="text-sm font-semibold">Cobros</span>
-          </a>
-        </li>
-
-        <!-- Alumnos -->
+        <!-- Orden del recorrido (pedido de los docentes): carrera, alumnos, cobros -->
         <li data-seccion="alumnos">
-          <a href="{% url 'alumnos_front:alumnos' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">group</span>
-            <span class="text-sm font-semibold">Alumnos</span>
+          <a href="{% url 'alumnos_front:alumnos' %}" class="sidebar-link">
+            <span class="material-icons">group</span><span class="texto">Alumnos</span>
           </a>
         </li>
-
-        <!-- Mensajería -->
+        <li data-seccion="cobros">
+          <a href="{% url 'cobros_front:listado_cobros' %}" class="sidebar-link">
+            <span class="material-icons">payments</span><span class="texto">Cobros</span>
+          </a>
+        </li>
         <li data-seccion="mensajes">
-          <a href="{% url 'mensajes_front:mensajes' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">mail</span>
-            <span class="text-sm font-semibold">Mensajería</span>
+          <a href="{% url 'mensajes_front:mensajes' %}" class="sidebar-link">
+            <span class="material-icons">mail</span><span class="texto">Mensajería</span>
           </a>
         </li>
-
-        <!-- Estadísticas -->
         <li data-seccion="estadisticas">
-          <a href="{% url 'reportes:estadisticas' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">bar_chart</span>
-            <span class="text-sm font-semibold">Estadísticas</span>
+          <a href="{% url 'reportes:estadisticas' %}" class="sidebar-link">
+            <span class="material-icons">bar_chart</span><span class="texto">Estadísticas</span>
           </a>
         </li>
-
-        <!-- Reportes -->
         <li data-seccion="reportes">
-          <a href="{% url 'reportes:reportes_index' %}"
-            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">description</span>
-            <span class="text-sm font-semibold">Reportes</span>
+          <a href="{% url 'reportes:reportes_index' %}" class="sidebar-link">
+            <span class="material-icons">description</span><span class="texto">Reportes</span>
           </a>
         </li>
-
-        <!-- Administración (submenu) -->
         <li class="has-submenu" data-seccion="administracion">
-          <button type="button" data-submenu="dropdown-admin"
-            class="submenu-toggle flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group text-left">
-            <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">manage_accounts</span>
-            <span class="flex-1 text-sm font-semibold">Administración</span>
-            <span class="material-icons text-base text-gray-400 arrow-icon transition-transform duration-200">expand_more</span>
+          <button type="button" class="sidebar-link submenu-toggle" data-submenu="dropdown-admin"
+            data-href="{% url 'usuarios_front:admin_index' %}" aria-expanded="false" aria-controls="dropdown-admin">
+            <span class="material-icons">manage_accounts</span><span class="texto">Administración</span>
+            <span class="material-icons flecha">expand_more</span>
           </button>
-          <ul class="submenu hidden pl-10 mt-0.5 space-y-0.5" id="dropdown-admin">
-            <li><a href="{% url 'usuarios_front:admin_index' %}"     class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Resumen</a></li>
-            <li><a href="{% url 'usuarios_front:admin_usuarios' %}"  class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Usuarios</a></li>
-            <li><a href="{% url 'usuarios_front:admin_config' %}"    class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Config. Instituto</a></li>
-            <li><a href="{% url 'usuarios_front:admin_auditoria' %}" class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Auditoría</a></li>
-            <li><a href="{% url 'usuarios_front:admin_logs' %}"      class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Logs</a></li>
-            <li><a href="{% url 'usuarios_front:admin_permisos' %}"  class="sidebar-link block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">Permisos</a></li>
+          <ul class="submenu" id="dropdown-admin" hidden>
+            <li><a href="{% url 'usuarios_front:admin_index' %}"     class="sidebar-link">Resumen</a></li>
+            <li><a href="{% url 'usuarios_front:admin_usuarios' %}"  class="sidebar-link">Usuarios</a></li>
+            <li><a href="{% url 'usuarios_front:admin_config' %}"    class="sidebar-link">Configuración</a></li>
+            <li><a href="{% url 'usuarios_front:admin_auditoria' %}" class="sidebar-link">Auditoría</a></li>
+            <li><a href="{% url 'usuarios_front:admin_logs' %}"      class="sidebar-link">Logs</a></li>
+            <li><a href="{% url 'usuarios_front:admin_permisos' %}"  class="sidebar-link">Permisos</a></li>
           </ul>
         </li>
-
       </ul>
     </nav>
 
-    <!-- Nosotros — pegado al fondo -->
-    <div class="px-3 py-3 border-t border-gray-200">
-      <a href="{% url 'nosotros' %}"
-        class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors group">
-        <span class="material-icons text-xl text-gray-400 group-hover:text-brand-600 transition-colors">info</span>
-        <span class="text-sm font-semibold">Nosotros</span>
+    <div class="app-menu-pie">
+      <a href="{% url 'nosotros' %}" class="sidebar-link">
+        <span class="material-icons">info</span><span class="texto">Nosotros</span>
       </a>
+      <button type="button" class="sidebar-link solo-escritorio" id="btnColapsar" aria-label="Achicar el menú">
+        <span class="material-icons">chevron_left</span><span class="texto">Achicar menú</span>
+      </button>
     </div>
-
   </aside>
+  <div class="app-velo" id="menuVelo" hidden></div>
 
   <!-- ============================
-       MAIN CONTENT
+       CONTENIDO
        ============================ -->
-  <main class="ml-64 pt-16 min-h-screen bg-gray-50">
-    <div class="p-6">
+  <main class="app-main" id="contenido" tabindex="-1">
+    <div class="app-contenido">
       {% block content %}{% endblock %}
     </div>
   </main>
 
   <!-- MODAL GLOBAL DE CONFIRMACIÓN -->
   <div id="confirmModal" class="confirm-overlay hidden">
-    <div class="confirm-box">
+    <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
       <h3 id="confirmTitle">Confirmación</h3>
       <p id="confirmMessage"></p>
       <div class="confirm-buttons">
-        <button id="confirmCancel" class="btn-cancel">Cancelar</button>
-        <button id="confirmAccept" class="btn-accept">Aceptar</button>
+        <button type="button" id="confirmCancel" class="btn btn-ghost">Cancelar</button>
+        <button type="button" id="confirmAccept" class="btn btn-danger">Confirmar</button>
       </div>
     </div>
   </div>
 
   <!-- ALERTA GLOBAL -->
-  <div id="customAlert" class="custom-alert hidden">
+  <div id="customAlert" class="custom-alert hidden" role="status" aria-live="polite">
     <div class="custom-alert-content">
       <span id="customAlertMessage"></span>
     </div>
   </div>
 
   <!-- JS global -->
-  <script src="{% static 'shared/js/script.js' %}"></script>
-  <script src="{% static 'shared/js/auth.js' %}"></script>
+  <script src="{% static 'shared/js/script.js' %}?v=5"></script>
+  <script src="{% static 'shared/js/auth.js' %}?v=6"></script>
   <script src="{% static 'shared/js/paginador.js' %}?v=2"></script>
   <script src="{% static 'shared/js/ordenador.js' %}?v=1"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/flowbite/2.3.0/flowbite.min.js"></script>
-
-  <!-- Sidebar: submenú + ítem activo -->
-  <script>
-    // Submenú toggle
-    document.querySelectorAll('.submenu-toggle').forEach(btn => {
-      btn.addEventListener('click', function () {
-        const targetId = this.dataset.submenu;
-        const target   = document.getElementById(targetId);
-        const arrow    = this.querySelector('.arrow-icon');
-        if (!target) return;
-        target.classList.toggle('hidden');
-        if (arrow) arrow.style.transform = target.classList.contains('hidden') ? '' : 'rotate(180deg)';
-      });
-    });
-
-    // Marcar ítem activo según ruta: si varios links matchean por prefijo
-    // (ej. "/reportes/" y "/reportes/estadisticas/" contra la ruta
-    // "/reportes/estadisticas/"), solo se marca el más específico (href más
-    // largo) para no resaltar dos secciones del sidebar a la vez.
-    const ruta = window.location.pathname;
-    const links = Array.from(document.querySelectorAll('.sidebar-link'));
-    const candidatos = links.filter(a => {
-      const href = a.getAttribute('href');
-      return href && href !== '#' && ruta.startsWith(href);
-    });
-    const mejorHref = candidatos.reduce((max, a) => {
-      const href = a.getAttribute('href');
-      return href.length > max.length ? href : max;
-    }, '');
-    candidatos.forEach(a => {
-      const href = a.getAttribute('href');
-      if (href === mejorHref) {
-        a.classList.add('bg-brand-50', 'text-brand-600', '!text-brand-600');
-        a.querySelectorAll('.material-icons').forEach(i => {
-          i.classList.remove('text-gray-400');
-          i.classList.add('text-brand-600');
-        });
-      }
-    });
-  </script>
-
-  <!-- Protección de rutas + control de acceso por rol -->
-  <script>
-  (function () {
-    const token    = localStorage.getItem("sigeco_access");
-    const nombre   = localStorage.getItem("sigeco_nombre");
-    const rol      = localStorage.getItem("sigeco_rol");
-    const permisos = JSON.parse(localStorage.getItem("sigeco_permisos") || "[]");
-
-    if (!token) { window.location.href = "http://127.0.0.1:8001/"; return; }
-
-    const spanNombre = document.getElementById("headerNombreUsuario");
-    const spanRol    = document.getElementById("headerRolUsuario");
-    if (spanNombre && nombre) spanNombre.textContent = nombre;
-    if (spanRol    && rol)    spanRol.textContent    = rol.charAt(0) + rol.slice(1).toLowerCase();
-
-    document.querySelectorAll("[data-seccion]").forEach(li => {
-      if (permisos.includes(li.getAttribute("data-seccion"))) li.style.display = "block";
-    });
-
-    const mapaSecciones = {
-      "/cobros/":               "cobros",
-      "/alumnos/":              "alumnos",
-      "/carreras/":             "carreras",
-      "/mensajes/":             "mensajes",
-      "/reportes/estadisticas/": "estadisticas",
-      "/reportes/":             "reportes",
-      "/administracion/":       "administracion",
-    };
-    const rutaActual = window.location.pathname;
-    for (const [prefijo, seccion] of Object.entries(mapaSecciones)) {
-      if (rutaActual.startsWith(prefijo) && !permisos.includes(seccion)) {
-        window.location.href = "/inicio/"; return;
-      }
-    }
-
-    document.getElementById("btnLogout").addEventListener("click", e => {
-      e.preventDefault();
-      ["sigeco_access","sigeco_refresh","sigeco_rol","sigeco_nombre","sigeco_permisos"]
-        .forEach(k => localStorage.removeItem(k));
-      document.cookie = "sigeco_access=; path=/; max-age=0";
-      window.location.href = "http://127.0.0.1:8001/";
-    });
-  })();
-  </script>
-
-  <!-- Nombre del instituto (cacheado en sessionStorage para no spamear /config/api/) -->
-  <script>
-    (function () {
-      function aplicarConfig(c) {
-        const el = document.querySelector(".name");
-        if (el && c.nombre) el.textContent = c.nombre;
-      }
-      try {
-        const cached = sessionStorage.getItem("sigeco_config");
-        if (cached) { aplicarConfig(JSON.parse(cached)); return; }
-      } catch (_) {}
-      fetch("http://127.0.0.1:8000/config/api/")
-        .then(r => r.json())
-        .then(c => {
-          try { sessionStorage.setItem("sigeco_config", JSON.stringify(c)); } catch (_) {}
-          aplicarConfig(c);
-        })
-        .catch(() => {});
-    })();
-  </script>
+  <!-- Menú, acceso por rol, datos del instituto y buscador de la barra -->
+  <script src="{% static 'shared/js/layout.js' %}?v=7"></script>
 
   {% block extra_js %}{% endblock %}
 </body>
