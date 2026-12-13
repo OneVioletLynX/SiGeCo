@@ -1,62 +1,32 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Permisos{% endblock %}
+{% block title %}Permisos · Administración{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="admin-page">
 
-  <div class="admin-header">
+  <header class="page-header">
     <div>
-      <h2>Permisos por rol</h2>
-      <p>Qué sección puede ver cada rol. Solo lectura — para cambiar esto hay que editar el código (<code>backend/backend/permisos.py</code>).</p>
+      <h1>Permisos por rol</h1>
+      <p class="contexto">Qué secciones ve cada rol. Es solo de consulta: cambiarlo requiere modificar el sistema.</p>
     </div>
-    <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
-  </div>
+  </header>
 
-  <div style="overflow-x:auto;">
-    <table class="permisos-tabla" id="tablaPermisos" data-no-ordenar>
+  <section class="card">
+    <table id="tablaPermisos" data-no-ordenar>
       <thead><tr><th>Sección</th></tr></thead>
-      <tbody><tr><td class="empty-state">Cargando…</td></tr></tbody>
+      <tbody></tbody>
     </table>
-  </div>
+  </section>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(async function () {
-  const SECCION_LABELS = {
-    cobros: "Cobros", alumnos: "Alumnos", carreras: "Carreras", mensajes: "Mensajería",
-    reportes: "Reportes", estadisticas: "Estadísticas", administracion: "Administración",
-  };
-  const ROL_LABELS = { ADMIN: "Administrador", SECRETARIA: "Secretaria", COORDINADOR: "Coordinador" };
-
-  const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/permisos-matriz/");
-  const tabla = document.getElementById("tablaPermisos");
-  if (!resp || !resp.ok) {
-    tabla.querySelector("tbody").innerHTML = `<tr><td class="empty-state">No se pudo cargar.</td></tr>`;
-    return;
-  }
-  const { roles, secciones, matriz } = await resp.json();
-
-  tabla.querySelector("thead tr").innerHTML =
-    `<th>Sección</th>` + roles.map(r => `<th>${ROL_LABELS[r] || r}</th>`).join("");
-
-  tabla.querySelector("tbody").innerHTML = secciones.map(s => `
-    <tr>
-      <td>${SECCION_LABELS[s] || s}</td>
-      ${roles.map(r => {
-        const tiene = (matriz[r] || []).includes(s);
-        return `<td>${tiene ? '<span class="material-icons permisos-check">check_circle</span>' : '<span class="material-icons permisos-cross">remove_circle_outline</span>'}</td>`;
-      }).join("")}
-    </tr>
-  `).join("");
-})();
-</script>
+<script src="{% static 'shared/js/admin_permisos.js' %}?v=1"></script>
 {% endblock %}

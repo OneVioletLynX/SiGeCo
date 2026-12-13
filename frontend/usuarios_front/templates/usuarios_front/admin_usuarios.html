@@ -1,262 +1,129 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Gestión de Usuarios — SiGeCo{% endblock %}
+{% block title %}Usuarios · Administración{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="admin-header">
-  <div>
-    <h2>Gestión de Usuarios</h2>
-    <p>Administrá el acceso al sistema</p>
-  </div>
-  <div style="display:flex; gap:0.5rem;">
-    <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
-    <button class="button-predeterminado" onclick="abrirModalCrear()">
-      <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
-      Nuevo Usuario
-    </button>
-  </div>
+<div class="admin-page">
+
+  <header class="page-header">
+    <div>
+      <h1>Usuarios</h1>
+      <p class="contexto">Quién puede entrar al sistema y con qué rol. Los usuarios no se borran: se desactivan y sus acciones siguen en Auditoría.</p>
+    </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-primary" id="btnNuevoUsuario">
+        <span class="material-icons">add</span> Nuevo usuario
+      </button>
+    </div>
+  </header>
+
+  <section class="card">
+    <table id="tablaUsuariosGrilla">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Usuario</th>
+          <th>Rol</th>
+          <th>Estado</th>
+          <th>Último ingreso</th>
+          <th>Alta</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tablaUsuarios"></tbody>
+    </table>
+  </section>
 </div>
 
-<div class="card-table">
-  <table class="table-usuarios">
-    <thead>
-      <tr>
-        <th>Nombre</th>
-        <th>Usuario</th>
-        <th>Rol</th>
-        <th>Registro</th>
-        <th style="text-align:right;">Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tablaUsuarios">
-      <tr><td colspan="5" class="empty-state">Cargando...</td></tr>
-    </tbody>
-  </table>
+<!-- Menú de acciones de una fila -->
+<div id="menuUsuario" class="dropdown-menu hidden">
+  <button type="button" data-accion="editar"><span class="material-icons">edit</span> Editar</button>
+  <button type="button" data-accion="sesion"><span class="material-icons">logout</span> Cerrar su sesión</button>
+  <button type="button" data-accion="activar"><span class="material-icons">how_to_reg</span> Activar usuario</button>
+  <button type="button" data-accion="desactivar" class="peligro"><span class="material-icons">person_off</span> Desactivar usuario</button>
 </div>
 
 <!-- Modal Crear / Editar -->
 <div class="modal" id="modalForm">
-  <div class="modal-content admin-modal">
-    <div class="admin-modal-head">
-      <h3 id="modalFormTitle">Nuevo Usuario</h3>
-      <button class="close-btn" onclick="cerrarModal('modalForm')">&#x2715;</button>
+  <div class="modal-content con-partes">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalFormTitle">Nuevo usuario</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
     </div>
-    <div class="admin-modal-body">
-      <input type="hidden" id="formUserId">
-      <div class="form-row">
-        <div class="form-group">
-          <label>Nombre</label>
-          <input type="text" id="formNombre" required>
-        </div>
-        <div class="form-group">
-          <label>Apellido</label>
-          <input type="text" id="formApellido" required>
+    <form id="formUsuario" class="modal-form" novalidate>
+      <div class="modal-body">
+        <input type="hidden" id="formUserId">
+        <div class="form-grid">
+          <div class="field">
+            <label for="formNombre">Nombre <span class="required">*</span></label>
+            <input type="text" id="formNombre" class="form-control" autocomplete="off">
+            <span class="error-msg" id="error-formNombre"></span>
+          </div>
+          <div class="field">
+            <label for="formApellido">Apellido <span class="required">*</span></label>
+            <input type="text" id="formApellido" class="form-control" autocomplete="off">
+            <span class="error-msg" id="error-formApellido"></span>
+          </div>
+          <div class="field">
+            <label for="formUsername">Usuario <span class="required">*</span></label>
+            <input type="text" id="formUsername" class="form-control" placeholder="Ej.: jperez" autocomplete="off">
+            <span class="helper">Con este nombre entra al sistema.</span>
+            <span class="error-msg" id="error-formUsername"></span>
+          </div>
+          <div class="field">
+            <label for="formRol">Rol <span class="required">*</span></label>
+            <select id="formRol" class="form-control">
+              <option value="SECRETARIA">Secretaria</option>
+              <option value="COORDINADOR">Coordinador</option>
+              <option value="ADMIN">Administrador</option>
+            </select>
+            <span class="helper" id="ayudaRol"></span>
+          </div>
+          <div class="field span-2">
+            <label for="formEmail">Correo</label>
+            <input type="email" id="formEmail" class="form-control" placeholder="usuario@ejemplo.com" autocomplete="off">
+            <span class="helper">Opcional. Sin correo no puede usar "Olvidé mi contraseña".</span>
+            <span class="error-msg" id="error-formEmail"></span>
+          </div>
+          <div class="field">
+            <label for="formPassword" id="labelPassword">Contraseña <span class="required">*</span></label>
+            <div class="campo-clave">
+              <input type="password" id="formPassword" class="form-control" autocomplete="new-password">
+              <button type="button" class="icon-btn sin-borde" data-ver-clave title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+                <span class="material-icons">visibility</span>
+              </button>
+            </div>
+            <span class="helper" id="ayudaPassword">Al menos 8 caracteres.</span>
+            <span class="error-msg" id="error-formPassword"></span>
+          </div>
+          <div class="field">
+            <label for="formPassword2">Repetir contraseña</label>
+            <div class="campo-clave">
+              <input type="password" id="formPassword2" class="form-control" autocomplete="new-password">
+              <button type="button" class="icon-btn sin-borde" data-ver-clave title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+                <span class="material-icons">visibility</span>
+              </button>
+            </div>
+            <span class="error-msg" id="error-formPassword2"></span>
+          </div>
         </div>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>Usuario</label>
-          <input type="text" id="formUsername" placeholder="ej: juan" required>
-        </div>
-        <div class="form-group">
-          <label>Rol</label>
-          <select id="formRol">
-            <option value="SECRETARIA">Secretaria</option>
-            <option value="COORDINADOR">Coordinador</option>
-            <option value="ADMIN">Administrador</option>
-          </select>
-        </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btnGuardarUsuario">Crear usuario</button>
       </div>
-      <div class="form-group">
-        <label>Email <span style="font-weight:400; color:var(--text-muted);">(opcional, necesario para "olvidé mi contraseña")</span></label>
-        <input type="email" id="formEmail" placeholder="usuario@ejemplo.com">
-      </div>
-      <div class="form-group">
-        <label id="labelPassword">Contraseña</label>
-        <input type="password" id="formPassword" placeholder="">
-      </div>
-    </div>
-    <div class="admin-modal-foot">
-      <button class="btn-secundario" onclick="cerrarModal('modalForm')">Cancelar</button>
-      <button class="button-predeterminado" onclick="guardarUsuario()">Guardar</button>
-    </div>
+    </form>
   </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-  const API = "http://127.0.0.1:8000/usuarios/api/usuarios/";
-
-  async function mensajeDeError(resp, fallback) {
-    try {
-      const data = await resp.json();
-      return data.error || fallback;
-    } catch {
-      return `${fallback} (código ${resp.status})`;
-    }
-  }
-
-  async function cargarUsuarios() {
-    const tbody = document.getElementById("tablaUsuarios");
-    try {
-      const resp = await authFetch(API);
-      if (!resp) return;
-      if (resp.status === 403) {
-        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Sin permiso.</td></tr>`;
-        return;
-      }
-      const usuarios = await resp.json();
-      if (!usuarios.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="empty-state"><span class="material-icons">group</span>No hay usuarios registrados.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = usuarios.map(u => `
-        <tr>
-          <td>
-            <span class="avatar">${u.nombre[0]}${u.apellido[0]}</span>
-            <strong>${u.nombre} ${u.apellido}</strong>
-          </td>
-          <td><code>${u.username}</code></td>
-          <td><span class="badge-rol badge-${u.rol}">${rolDisplay(u.rol)}</span></td>
-          <td>${u.creado}</td>
-          <td style="text-align:right;">
-            <button class="btn-icon btn-session" onclick='cerrarSesionUsuario(${u.id},"${u.nombre} ${u.apellido}")' title="Forzar cierre de sesión">
-              <span class="material-icons" style="font-size:1rem;">logout</span>
-            </button>
-            <button class="btn-icon btn-edit" onclick='abrirEditar(${JSON.stringify(u)})' title="Editar">
-              <span class="material-icons" style="font-size:1rem;">edit</span>
-            </button>
-            <button class="btn-icon btn-del" onclick='eliminarUsuario(${u.id},"${u.nombre} ${u.apellido}")' title="Eliminar">
-              <span class="material-icons" style="font-size:1rem;">delete</span>
-            </button>
-          </td>
-        </tr>
-      `).join("");
-    } catch {
-      tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Error al cargar usuarios.</td></tr>`;
-    }
-  }
-
-  function rolDisplay(rol) {
-    return { ADMIN: "Administrador", SECRETARIA: "Secretaria", COORDINADOR: "Coordinador" }[rol] || rol;
-  }
-
-  window.abrirModalCrear = function () {
-    document.getElementById("formUserId").value  = "";
-    document.getElementById("formNombre").value   = "";
-    document.getElementById("formApellido").value = "";
-    document.getElementById("formUsername").value = "";
-    document.getElementById("formEmail").value    = "";
-    document.getElementById("formRol").value      = "SECRETARIA";
-    document.getElementById("formPassword").value = "";
-    document.getElementById("formPassword").required = true;
-    document.getElementById("labelPassword").textContent = "Contraseña";
-    document.getElementById("modalFormTitle").textContent = "Nuevo Usuario";
-    abrirModal("modalForm");
-  };
-
-  window.abrirEditar = function (u) {
-    document.getElementById("formUserId").value   = u.id;
-    document.getElementById("formNombre").value   = u.nombre;
-    document.getElementById("formApellido").value = u.apellido;
-    document.getElementById("formUsername").value = u.username;
-    document.getElementById("formEmail").value    = u.email || "";
-    document.getElementById("formRol").value      = u.rol;
-    document.getElementById("formPassword").value = "";
-    document.getElementById("formPassword").required = false;
-    document.getElementById("labelPassword").textContent = "Nueva Contraseña (opcional)";
-    document.getElementById("modalFormTitle").textContent = "Editar Usuario";
-    abrirModal("modalForm");
-  };
-
-  function abrirModal(id) {
-    const modal = document.getElementById(id);
-    modal.classList.remove("hidden");
-    modal.style.display = "flex";
-  }
-
-  window.cerrarModal = function (id) {
-    const modal = document.getElementById(id);
-    modal.style.display = "none";
-    modal.classList.add("hidden");
-  };
-
-  window.guardarUsuario = async function () {
-    const id       = document.getElementById("formUserId").value;
-    const nombre   = document.getElementById("formNombre").value.trim();
-    const apellido = document.getElementById("formApellido").value.trim();
-    const username = document.getElementById("formUsername").value.trim();
-    const email    = document.getElementById("formEmail").value.trim();
-    const rol      = document.getElementById("formRol").value;
-    const password = document.getElementById("formPassword").value;
-
-    if (!nombre || !apellido || !username) {
-      showAlert("Completá nombre, apellido y usuario.", "error"); return;
-    }
-    if (!id && !password) {
-      showAlert("La contraseña es obligatoria para usuarios nuevos.", "error"); return;
-    }
-
-    const body = { nombre, apellido, username, rol, email };
-    if (password) body.password = password;
-
-    const url    = id ? API + id + "/" : API;
-    const method = id ? "PUT" : "POST";
-
-    try {
-      const resp = await authFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!resp) return;
-      if (!resp.ok) {
-        showAlert(await mensajeDeError(resp, "Error al guardar."), "error");
-        return;
-      }
-      const data = await resp.json();
-      cerrarModal("modalForm");
-      showAlert(data.mensaje || "Guardado.", "success");
-      cargarUsuarios();
-    } catch {
-      showAlert("Error de conexión.", "error");
-    }
-  };
-
-  window.eliminarUsuario = async function (id, nombre) {
-    const ok = await showConfirm(`Estás a punto de eliminar a ${nombre}. Esta acción no se puede deshacer.`, "Confirmar eliminación");
-    if (!ok) return;
-    try {
-      const resp = await authFetch(API + id + "/", { method: "DELETE" });
-      if (!resp) return;
-      if (resp.status === 204 || resp.ok) {
-        showAlert("Usuario eliminado.", "success");
-      } else {
-        showAlert(await mensajeDeError(resp, "Error al eliminar."), "error");
-      }
-      cargarUsuarios();
-    } catch {
-      showAlert("Error de conexión.", "error");
-    }
-  };
-
-  window.cerrarSesionUsuario = async function (id, nombre) {
-    const ok = await showConfirm(`${nombre} va a tener que iniciar sesión de nuevo en todos sus dispositivos.`, "Forzar cierre de sesión");
-    if (!ok) return;
-    try {
-      const resp = await authFetch(API + id + "/", { method: "POST" });
-      if (!resp) return;
-      const data = await resp.json();
-      showAlert(data.mensaje || data.error || "Listo.", resp.ok ? "success" : "error");
-    } catch {
-      showAlert("Error de conexión.", "error");
-    }
-  };
-
-  cargarUsuarios();
-})();
-</script>
+<script src="{% static 'shared/js/admin_usuarios.js' %}?v=2"></script>
 {% endblock %}

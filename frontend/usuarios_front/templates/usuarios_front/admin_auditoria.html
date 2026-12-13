@@ -1,154 +1,90 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Auditoría{% endblock %}
+{% block title %}Auditoría · Administración{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="admin-page">
 
-  <div class="admin-header">
+  <header class="page-header">
     <div>
-      <h2>Auditoría</h2>
-      <p>Historial de acciones registradas en el sistema</p>
+      <h1>Auditoría</h1>
+      <p class="contexto">Quién hizo qué y cuándo: altas, cambios, bajas, cobros, anulaciones e ingresos al sistema. No se borra nunca.</p>
     </div>
-    <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
-  </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExportar" title="Descarga lo que muestra el filtro (se abre con Excel)">
+        <span class="material-icons">download</span> Exportar
+      </button>
+    </div>
+  </header>
 
-  <div class="auditoria-filtros">
-    <div class="field-inline">
-      <label for="filtroUsuario">Usuario</label>
-      <select id="filtroUsuario"><option value="">Todos</option></select>
+  <section class="card">
+    <div class="filtros">
+      <div class="field">
+        <label for="filtroTexto">Buscar</label>
+        <input type="search" id="filtroTexto" class="form-control" placeholder="Alumno, recibo, carrera…">
+      </div>
+      <div class="field">
+        <label for="filtroUsuario">Usuario</label>
+        <select id="filtroUsuario" class="form-control"><option value="">Todos</option></select>
+      </div>
+      <div class="field">
+        <label for="filtroAccion">Acción</label>
+        <select id="filtroAccion" class="form-control">
+          <option value="">Todas</option>
+          <option value="ALTA">Alta</option>
+          <option value="MODIFICACION">Modificación</option>
+          <option value="BAJA">Baja</option>
+          <option value="COBRO">Cobro</option>
+          <option value="ANULACION">Anulación de cobro</option>
+          <option value="INGRESO">Ingresos al sistema</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroEntidad">Sobre</label>
+        <select id="filtroEntidad" class="form-control">
+          <option value="">Todo</option>
+          <option value="alumno">Alumnos</option>
+          <option value="carrera">Carreras</option>
+          <option value="precio">Precios</option>
+          <option value="cobro">Cobros</option>
+          <option value="usuario">Usuarios</option>
+          <option value="config">Configuración</option>
+          <option value="mensaje">Mensajes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroDesde">Desde</label>
+        <input type="date" id="filtroDesde" class="form-control">
+      </div>
+      <div class="field">
+        <label for="filtroHasta">Hasta</label>
+        <input type="date" id="filtroHasta" class="form-control">
+      </div>
+      <button type="button" id="btnLimpiar" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
-    <div class="field-inline">
-      <label for="filtroAccion">Acción</label>
-      <select id="filtroAccion">
-        <option value="">Todas</option>
-        <option value="ALTA">Alta</option>
-        <option value="MODIFICACION">Modificación</option>
-        <option value="BAJA">Baja</option>
-        <option value="COBRO">Cobro</option>
-      </select>
-    </div>
-    <div class="field-inline">
-      <label for="filtroDesde">Desde</label>
-      <input type="date" id="filtroDesde">
-    </div>
-    <div class="field-inline">
-      <label for="filtroHasta">Hasta</label>
-      <input type="date" id="filtroHasta">
-    </div>
-  </div>
 
-  <div class="card-table" style="padding: 1rem 1.25rem;">
-    <div class="auditoria-feed" id="feed">
-      <div class="empty-state">Cargando…</div>
-    </div>
+    <table id="tablaAuditoria">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Acción</th>
+          <th>Detalle</th>
+          <th>Usuario</th>
+        </tr>
+      </thead>
+      <tbody id="feed"></tbody>
+    </table>
     <div id="paginador"></div>
-  </div>
+  </section>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-  const API = "http://127.0.0.1:8000/api/auditoria/";
-  let total = 0;
-
-  // Paginador global (shared/js/paginador.js), modo server-side
-  const pager = crearPaginador(document.getElementById("paginador"), {
-    porPagina:    20,
-    etiqueta:     "registros",
-    claveStorage: "auditoria",
-    embebido:     true,
-    onChange:     () => cargar(),
-  });
-
-  const ICONOS = {
-    ALTA:          { label: '+', clase: 'alta' },
-    MODIFICACION:  { label: '✎', clase: 'mod' },
-    BAJA:          { label: '−', clase: 'baja' },
-    COBRO:         { label: '$', clase: 'cobro' },
-  };
-
-  function tiempoRelativo(iso) {
-    const fecha = new Date(iso);
-    return fecha.toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  }
-
-  async function cargarUsuarios() {
-    const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/usuarios/");
-    if (!resp || !resp.ok) return;
-    const usuarios = await resp.json();
-    const sel = document.getElementById("filtroUsuario");
-    usuarios.forEach(u => {
-      const opt = document.createElement("option");
-      opt.value = u.id;
-      opt.textContent = `${u.nombre} ${u.apellido}`;
-      sel.appendChild(opt);
-    });
-  }
-
-  function construirUrl() {
-    const url = new URL(API);
-    url.searchParams.set("limit", pager.porPagina);
-    url.searchParams.set("offset", pager.offset);
-    const usuario = document.getElementById("filtroUsuario").value;
-    const accion  = document.getElementById("filtroAccion").value;
-    const desde   = document.getElementById("filtroDesde").value;
-    const hasta   = document.getElementById("filtroHasta").value;
-    if (usuario) url.searchParams.set("usuario_id", usuario);
-    if (accion)  url.searchParams.set("accion", accion);
-    if (desde && hasta) {
-      url.searchParams.set("fecha_desde", desde);
-      url.searchParams.set("fecha_hasta", hasta);
-    }
-    return url;
-  }
-
-  async function cargar() {
-    const feed = document.getElementById("feed");
-    feed.innerHTML = `<div class="empty-state">Cargando…</div>`;
-
-    const resp = await authFetch(construirUrl().toString());
-    if (!resp || !resp.ok) {
-      feed.innerHTML = `<div class="empty-state">No se pudo cargar la auditoría.</div>`;
-      return;
-    }
-    const data = await resp.json();
-    total = data.total;
-    const registros = data.resultados || [];
-
-    if (!registros.length) {
-      feed.innerHTML = `<div class="empty-state"><span class="material-icons">history</span>Sin resultados para este filtro.</div>`;
-    } else {
-      feed.innerHTML = registros.map(r => {
-        const cfg = ICONOS[r.accion] || { label: '·', clase: '' };
-        return `
-          <div class="feed-item">
-            <div class="feed-icon ${cfg.clase}">${cfg.label}</div>
-            <div>
-              <div class="feed-desc">${r.descripcion}</div>
-              <div class="feed-meta">por ${r.usuario_nombre} · ${tiempoRelativo(r.fecha)}</div>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    pager.setTotal(total);
-  }
-
-  ["filtroUsuario", "filtroAccion", "filtroDesde", "filtroHasta"].forEach(id => {
-    document.getElementById(id).addEventListener("change", () => { pager.irA(1); cargar(); });
-  });
-
-  cargarUsuarios();
-  cargar();
-})();
-</script>
+<script src="{% static 'shared/js/admin_auditoria.js' %}?v=2"></script>
 {% endblock %}

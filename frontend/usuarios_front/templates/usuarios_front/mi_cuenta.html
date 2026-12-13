@@ -1,93 +1,100 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Mi Cuenta{% endblock %}
+{% block title %}Mi cuenta{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="admin-page cuenta-page config-page">
 
-  <div class="admin-header">
+  <header class="page-header">
     <div>
-      <h2>Mi Cuenta</h2>
-      <p>Tus datos y la contraseña de acceso</p>
+      <h1>Mi cuenta</h1>
+      <p class="contexto">Tus datos y tu contraseña.</p>
     </div>
-  </div>
+  </header>
 
-  <div class="cuenta-card">
-    <div class="cuenta-avatar" id="cuentaAvatar">—</div>
+  <form id="formDatos" class="card card-cuerpo" novalidate>
+    <p class="fieldset-title">Datos de la cuenta</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="cuentaNombre">Nombre <span class="required">*</span></label>
+        <input type="text" id="cuentaNombre" class="form-control" autocomplete="given-name">
+        <span class="error-msg" id="error-cuentaNombre"></span>
+      </div>
+      <div class="field">
+        <label for="cuentaApellido">Apellido <span class="required">*</span></label>
+        <input type="text" id="cuentaApellido" class="form-control" autocomplete="family-name">
+        <span class="error-msg" id="error-cuentaApellido"></span>
+      </div>
+      <div class="field span-2">
+        <label for="cuentaEmail">Correo</label>
+        <input type="email" id="cuentaEmail" class="form-control" autocomplete="email" placeholder="usuario@ejemplo.com">
+        <span class="helper">Lo usa "Olvidé mi contraseña" para mandarte el enlace.</span>
+        <span class="error-msg" id="error-cuentaEmail"></span>
+      </div>
+    </div>
+    <dl class="detalle-log">
+      <div><dt>Usuario</dt><dd id="cuentaUsername">—</dd></div>
+      <div><dt>Rol</dt><dd><span class="chip chip-neutro" id="cuentaRolBadge">—</span></dd></div>
+    </dl>
+    <p class="helper">El usuario y el rol los cambia un administrador.</p>
+    <div class="form-footer">
+      <button type="submit" class="btn btn-primary" id="btnGuardarDatos">Guardar datos</button>
+    </div>
+  </form>
 
-    <div class="cuenta-campo">
-      <div class="label">Nombre completo</div>
-      <div class="valor" id="cuentaNombre">—</div>
+  <form id="formClave" class="card card-cuerpo" novalidate>
+    <p class="fieldset-title">Cambiar contraseña</p>
+    <div class="form-grid">
+      <div class="field span-2">
+        <label for="claveActual">Contraseña actual <span class="required">*</span></label>
+        <div class="campo-clave">
+          <input type="password" id="claveActual" class="form-control" autocomplete="current-password">
+          <button type="button" class="icon-btn sin-borde" data-ver-clave title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+            <span class="material-icons">visibility</span>
+          </button>
+        </div>
+        <span class="error-msg" id="error-claveActual"></span>
+      </div>
+      <div class="field">
+        <label for="claveNueva">Contraseña nueva <span class="required">*</span></label>
+        <div class="campo-clave">
+          <input type="password" id="claveNueva" class="form-control" autocomplete="new-password">
+          <button type="button" class="icon-btn sin-borde" data-ver-clave title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+            <span class="material-icons">visibility</span>
+          </button>
+        </div>
+        <span class="helper">Al menos 8 caracteres.</span>
+        <span class="error-msg" id="error-claveNueva"></span>
+      </div>
+      <div class="field">
+        <label for="claveNueva2">Repetir contraseña nueva <span class="required">*</span></label>
+        <div class="campo-clave">
+          <input type="password" id="claveNueva2" class="form-control" autocomplete="new-password">
+          <button type="button" class="icon-btn sin-borde" data-ver-clave title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+            <span class="material-icons">visibility</span>
+          </button>
+        </div>
+        <span class="error-msg" id="error-claveNueva2"></span>
+      </div>
     </div>
-    <div class="cuenta-campo">
-      <div class="label">Usuario</div>
-      <div class="valor" id="cuentaUsername">—</div>
+    <p class="helper">Al cambiarla se cierran tus sesiones en otros equipos; en este seguís adentro.</p>
+    <div class="form-footer">
+      <button type="button" class="btn btn-ghost" id="btnCambiarPassword">No me acuerdo: mandarme un enlace</button>
+      <button type="submit" class="btn btn-primary" id="btnCambiarClave">Cambiar contraseña</button>
     </div>
-    <div class="cuenta-campo">
-      <div class="label">Email</div>
-      <div class="valor" id="cuentaEmail">—</div>
+    <div class="aviso aviso-aviso" id="avisoSinCorreo" hidden>
+      <span><strong>Atención.</strong> Tu cuenta no tiene correo: si no te acordás de la contraseña, cargá tu correo arriba o pedile a un administrador que te la cambie.</span>
     </div>
-    <div class="cuenta-campo">
-      <div class="label">Rol</div>
-      <div class="valor"><span class="badge-rol" id="cuentaRolBadge">—</span></div>
-    </div>
-
-    <hr>
-
-    <button class="button-predeterminado" id="btnCambiarPassword">
-      <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">lock_reset</span>
-      Cambiar contraseña
-    </button>
-    <p style="font-size:0.8rem; color:var(--text-muted); margin-top:0.6rem;">
-      Te vamos a mandar un link por email para confirmar el cambio.
-    </p>
-  </div>
+  </form>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-  const API = "http://127.0.0.1:8000/usuarios/api/mi-cuenta/";
-  const rolDisplay = { ADMIN: "Administrador", SECRETARIA: "Secretaria", COORDINADOR: "Coordinador" };
-
-  async function cargar() {
-    const resp = await authFetch(API);
-    if (!resp || !resp.ok) return;
-    const u = await resp.json();
-
-    document.getElementById("cuentaAvatar").textContent = `${u.nombre[0] || ''}${u.apellido[0] || ''}`;
-    document.getElementById("cuentaNombre").textContent = `${u.nombre} ${u.apellido}`;
-    document.getElementById("cuentaUsername").textContent = u.username;
-    document.getElementById("cuentaEmail").textContent = u.email || "Sin configurar";
-
-    const badge = document.getElementById("cuentaRolBadge");
-    badge.textContent = rolDisplay[u.rol] || u.rol;
-    badge.classList.add("badge-" + u.rol);
-  }
-
-  document.getElementById("btnCambiarPassword").addEventListener("click", async () => {
-    const btn = document.getElementById("btnCambiarPassword");
-    btn.disabled = true;
-    try {
-      const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/password/solicitar-cambio/", { method: "POST" });
-      if (!resp) return;
-      const data = await resp.json();
-      showAlert(data.mensaje || data.error || "Listo.", resp.ok ? "success" : "error");
-    } catch {
-      showAlert("Error de conexión.", "error");
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  cargar();
-})();
-</script>
+<script src="{% static 'shared/js/mi_cuenta.js' %}?v=2"></script>
 {% endblock %}

@@ -1,192 +1,162 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Config. Instituto — SiGeCo{% endblock %}
+{% block title %}Configuración · Administración{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="admin-header">
-  <div>
-    <h2>Configuración del Instituto</h2>
-    <p>Nombre, color, contacto y backup del sistema</p>
-  </div>
-  <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
-</div>
+<div class="admin-page config-page">
 
-<div class="card-config">
-  <div class="form-group">
-    <label for="inputNombre">Nombre del Instituto</label>
-    <input type="text" id="inputNombre" placeholder="Centro Universitario">
-  </div>
-
-  <div class="form-group">
-    <label for="inputColor">Color principal</label>
-    <div class="color-row">
-      <input type="color" id="inputColorPicker">
-      <input type="text" id="inputColor" maxlength="7" placeholder="#053D4E">
-    </div>
-    <p class="color-hint">Hexadecimal, ej: #053D4E. Todavía no se aplica automáticamente a la interfaz — queda guardado para cuando se implemente el theming dinámico.</p>
-  </div>
-
-  <hr>
-
-  <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
-    <div class="form-group">
-      <label for="inputEmailContacto">Email de contacto</label>
-      <input type="email" id="inputEmailContacto" placeholder="contacto@instituto.edu.ar">
-    </div>
-    <div class="form-group">
-      <label for="inputTelefono">Teléfono</label>
-      <input type="text" id="inputTelefono" placeholder="+54 9 ...">
-    </div>
-  </div>
-  <div class="form-group">
-    <label for="inputSitioWeb">Sitio web</label>
-    <input type="text" id="inputSitioWeb" placeholder="www.instituto.edu.ar">
-  </div>
-  <div class="form-group">
-    <label for="inputDireccion">Dirección</label>
-    <input type="text" id="inputDireccion" placeholder="Av. Ejemplo 1234, Ciudad">
-  </div>
-  <p style="font-size:0.8rem; color:var(--text-muted); margin:-0.5rem 0 1rem;">Estos datos se muestran en la página "Nosotros".</p>
-
-  <button class="button-predeterminado" id="btnGuardar" onclick="guardarConfig()">
-    Guardar cambios
-  </button>
-</div>
-
-<div class="card-config" style="margin-top:1.5rem;">
-  <div class="admin-header" style="margin-bottom:1rem;">
+  <header class="page-header">
     <div>
-      <h2 style="font-size:1.05rem;">Backup de la base de datos</h2>
-      <p>Descarga un volcado .sql completo, generado en el momento.</p>
+      <h1>Configuración del instituto</h1>
+      <p class="contexto">Nombre, color y datos de contacto, y copias de seguridad de la base.</p>
     </div>
-  </div>
-  <button class="btn-secundario" id="btnBackup" onclick="generarBackup()">
-    <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">backup</span>
-    Generar backup
-  </button>
+  </header>
+
+  <form id="formConfig" class="card card-cuerpo" novalidate>
+    <p class="fieldset-title">Identidad</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="inputNombre">Nombre del instituto <span class="required">*</span></label>
+        <input type="text" id="inputNombre" class="form-control" placeholder="Centro Universitario">
+        <span class="helper">Aparece arriba a la izquierda en todas las pantallas.</span>
+        <span class="error-msg" id="error-inputNombre"></span>
+      </div>
+      <div class="field">
+        <label for="inputColor">Color principal <span class="required">*</span></label>
+        <div class="color-row">
+          <input type="color" id="inputColorPicker" aria-label="Elegir color">
+          <input type="text" id="inputColor" class="form-control" maxlength="7" placeholder="#053D4E">
+        </div>
+        <span class="helper">Es el color de la barra, los botones y los títulos de todas las pantallas. Conviene uno oscuro: el texto de los botones va en blanco.</span>
+        <div class="aviso aviso-aviso" id="avisoContrasteColor" role="status" hidden></div>
+        <span class="error-msg" id="error-inputColor"></span>
+      </div>
+    </div>
+
+    <p class="fieldset-title">Contacto</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="inputEmailContacto">Correo de contacto</label>
+        <input type="email" id="inputEmailContacto" class="form-control" placeholder="contacto@instituto.edu.ar">
+        <span class="error-msg" id="error-inputEmailContacto"></span>
+      </div>
+      <div class="field">
+        <label for="inputTelefono">Teléfono</label>
+        <input type="text" id="inputTelefono" class="form-control" placeholder="+54 9 3467 000000">
+      </div>
+      <div class="field">
+        <label for="inputSitioWeb">Sitio web</label>
+        <input type="text" id="inputSitioWeb" class="form-control" placeholder="www.instituto.edu.ar">
+      </div>
+      <div class="field">
+        <label for="inputDireccion">Dirección</label>
+        <input type="text" id="inputDireccion" class="form-control" placeholder="Av. Ejemplo 1234, Ciudad">
+      </div>
+      <span class="helper span-2">Estos datos se muestran en la página "Nosotros".</span>
+    </div>
+
+    <div class="form-footer">
+      <button type="submit" class="btn btn-primary" id="btnGuardar">Guardar configuración</button>
+    </div>
+  </form>
+
+  <section class="card card-cuerpo" aria-labelledby="tituloLogo">
+    <p class="fieldset-title" id="tituloLogo">Logo</p>
+    <div class="config-logo">
+      <div class="config-logo-vista" id="logoVista">
+        <span class="dato-secundario" id="logoVacio">Sin logo: se usa el ícono de siempre.</span>
+        <img id="logoImagen" alt="Logo actual del instituto" hidden>
+      </div>
+      <div>
+        <p class="helper">PNG o JPG, hasta 300 KB. Se ve en la barra de arriba y en el estado de cuenta en PDF. Conviene una imagen cuadrada o apaisada con fondo transparente.</p>
+        <input type="file" id="inputLogo" accept="image/png,image/jpeg" hidden>
+        <div class="acciones-fila">
+          <button type="button" class="btn btn-secondary" id="btnSubirLogo"><span class="material-icons">upload</span> Subir logo</button>
+          <button type="button" class="btn btn-ghost" id="btnQuitarLogo" hidden>Quitar logo</button>
+        </div>
+        <span class="error-msg" id="errorLogo" role="alert"></span>
+      </div>
+    </div>
+  </section>
+
+  <form id="formCobros" class="card card-cuerpo" novalidate>
+    <p class="fieldset-title">Cobros</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="inputDiaVencimiento">Día de vencimiento de la cuota <span class="required">*</span></label>
+        <input type="number" id="inputDiaVencimiento" class="form-control" min="1" max="28" inputmode="numeric">
+        <span class="helper">Del 1 al 28. Si cae sábado o domingo, vence el lunes siguiente.</span>
+        <span class="error-msg" id="error-inputDiaVencimiento"></span>
+      </div>
+      <div class="field">
+        <label for="inputHistorica">Deuda histórica: cuotas de este año o anteriores</label>
+        <input type="number" id="inputHistorica" class="form-control" min="1990" inputmode="numeric" placeholder="Sin deuda histórica">
+        <span class="helper">Se pueden cobrar, pero no cuentan en Inicio, Estadísticas ni Deudores. Vacío: todas cuentan.</span>
+        <span class="error-msg" id="error-inputHistorica"></span>
+      </div>
+      <div class="field">
+        <label for="inputMesInicio">El ciclo empieza en <span class="required">*</span></label>
+        <select id="inputMesInicio" class="form-control"><option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
+      </div>
+      <div class="field">
+        <label for="inputMesFin">y termina en <span class="required">*</span></label>
+        <select id="inputMesFin" class="form-control"><option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
+        <span class="error-msg" id="error-inputMesFin"></span>
+      </div>
+      <span class="helper span-2">Las cuotas se generan solas para los meses del ciclo. Las cuotas no pagadas se cobran siempre al precio vigente de la carrera.</span>
+    </div>
+    <div class="form-footer">
+      <button type="submit" class="btn btn-primary" id="btnGuardarCobros">Guardar cobros</button>
+    </div>
+  </form>
+
+  <section class="card card-cuerpo">
+    <p class="fieldset-title">Motivos de baja</p>
+    <p class="helper">Los que se eligen al dar de baja a un alumno en una carrera. Uno que ya se usó no se borra: se desactiva y deja de ofrecerse.</p>
+    <table id="tablaMotivos">
+      <thead><tr><th>Motivo</th><th>Estado</th><th class="num">Acciones</th></tr></thead>
+      <tbody><tr><td colspan="3">Cargando…</td></tr></tbody>
+    </table>
+    <form id="formMotivo" class="filtros" novalidate>
+      <div class="field medio">
+        <label for="inputMotivo">Motivo nuevo</label>
+        <input type="text" id="inputMotivo" class="form-control" maxlength="60" placeholder="Por ejemplo: Mudanza">
+      </div>
+      <button type="submit" class="btn btn-secondary" id="btnAgregarMotivo"><span class="material-icons">add</span> Agregar motivo</button>
+      <!-- El error va en su propio renglón para que el botón quede a la altura del campo -->
+      <span class="error-msg" id="error-inputMotivo"></span>
+    </form>
+  </section>
+
+  <section class="card card-cuerpo">
+    <p class="fieldset-title">Copias de seguridad</p>
+    <p class="helper">El sistema guarda solo una copia de toda la base por día. Además podés descargar una copia en cualquier momento.</p>
+    <div id="estadoBackup" class="aviso aviso-info">Consultando las copias de seguridad…</div>
+    <div class="kpi-fila" id="backupResumen" hidden></div>
+    <table id="tablaBackups" hidden>
+      <thead><tr><th>Últimas copias guardadas</th><th class="num">Tamaño</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <details class="helper">
+      <summary>¿Cómo se restaura una copia?</summary>
+      Lo hace quien administra el servidor, con el sistema detenido: <code>mysql -u USUARIO -p NOMBRE_DE_LA_BASE &lt; archivo.sql</code>. Reemplaza todos los datos actuales por los de la copia.
+      <span id="backupCarpeta"></span>
+    </details>
+    <div class="form-footer">
+      <button type="button" class="btn btn-secondary" id="btnBackup">
+        <span class="material-icons">download</span> Descargar una copia ahora
+      </button>
+    </div>
+  </section>
+
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-  const API = "http://127.0.0.1:8000/config/api/";
-  const REGEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-
-  const inputColor       = document.getElementById("inputColor");
-  const inputColorPicker = document.getElementById("inputColorPicker");
-
-  inputColorPicker.addEventListener("input", () => {
-    inputColor.value = inputColorPicker.value.toUpperCase();
-  });
-  inputColor.addEventListener("input", () => {
-    if (REGEX_COLOR.test(inputColor.value)) inputColorPicker.value = inputColor.value;
-  });
-
-  async function mensajeDeError(resp, fallback) {
-    try {
-      const data = await resp.json();
-      return data.error || fallback;
-    } catch {
-      return `${fallback} (código ${resp.status})`;
-    }
-  }
-
-  async function cargarConfig() {
-    try {
-      const resp = await fetch(API);
-      const data = await resp.json();
-      document.getElementById("inputNombre").value = data.nombre || "";
-      const color = data.color_primario || "#053D4E";
-      inputColor.value = color.toUpperCase();
-      if (REGEX_COLOR.test(color)) inputColorPicker.value = color;
-      document.getElementById("inputEmailContacto").value = data.email_contacto || "";
-      document.getElementById("inputTelefono").value      = data.telefono || "";
-      document.getElementById("inputSitioWeb").value      = data.sitio_web || "";
-      document.getElementById("inputDireccion").value     = data.direccion || "";
-    } catch {
-      showAlert("No se pudo cargar la configuración.", "error");
-    }
-  }
-
-  window.guardarConfig = async function () {
-    const nombre = document.getElementById("inputNombre").value.trim();
-    const color  = inputColor.value.trim().toUpperCase();
-    const btn    = document.getElementById("btnGuardar");
-
-    if (!nombre) { showAlert("El nombre no puede estar vacío.", "error"); return; }
-    if (!REGEX_COLOR.test(color)) { showAlert("Color inválido. Debe ser hexadecimal, ej: #053D4E.", "error"); return; }
-
-    btn.disabled = true;
-    btn.textContent = "Guardando...";
-
-    try {
-      const resp = await authFetch(API, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nombre, color_primario: color,
-          email_contacto: document.getElementById("inputEmailContacto").value.trim(),
-          telefono:       document.getElementById("inputTelefono").value.trim(),
-          sitio_web:      document.getElementById("inputSitioWeb").value.trim(),
-          direccion:      document.getElementById("inputDireccion").value.trim(),
-        }),
-      });
-      if (!resp) return;
-      if (!resp.ok) {
-        showAlert(await mensajeDeError(resp, "Error al guardar."), "error");
-        return;
-      }
-
-      const marca = document.querySelector(".brand .name, .name");
-      if (marca) marca.textContent = nombre;
-
-      showAlert("Guardado correctamente.", "success");
-    } catch {
-      showAlert("Error de conexión.", "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Guardar cambios";
-    }
-  };
-
-  window.generarBackup = async function () {
-    const btn = document.getElementById("btnBackup");
-    const textoOriginal = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
-    try {
-      const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/backup/");
-      if (!resp) return;
-      if (!resp.ok) {
-        showAlert(await mensajeDeError(resp, "No se pudo generar el backup."), "error");
-        return;
-      }
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const fecha = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      a.download = `sigeco_backup_${fecha}.sql`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showAlert("Backup descargado.", "success");
-    } catch {
-      showAlert("Error de conexión.", "error");
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = textoOriginal;
-    }
-  };
-
-  cargarConfig();
-})();
-</script>
+<script src="{% static 'shared/js/admin_config.js' %}?v=8"></script>
 {% endblock %}

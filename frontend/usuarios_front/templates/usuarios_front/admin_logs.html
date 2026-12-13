@@ -1,208 +1,92 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Logs{% endblock %}
+{% block title %}Logs · Administración{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'shared/css/administracion.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="admin-page">
 
-  <div class="admin-header">
+  <header class="page-header">
     <div>
-      <h2>Logs</h2>
-      <p>Registro de envíos y generaciones de Mensajería, Estadísticas y Reportes</p>
+      <h1>Logs</h1>
+      <p class="contexto">Envíos de Mensajería y reportes y estadísticas generados. Hacé clic en uno para ver el detalle.</p>
     </div>
-    <a href="{% url 'usuarios_front:admin_index' %}" class="btn-secundario">← Administración</a>
-  </div>
+  </header>
 
-  <div class="auditoria-filtros">
-    <div class="field-inline">
-      <label for="filtroModulo">Módulo</label>
-      <select id="filtroModulo">
-        <option value="">Todos</option>
-        <option value="mensajeria">Mensajería</option>
-        <option value="estadisticas">Estadísticas</option>
-        <option value="reportes">Reportes</option>
-      </select>
+  <section class="card">
+    <div class="filtros">
+      <div class="field">
+        <label for="filtroModulo">Módulo</label>
+        <select id="filtroModulo" class="form-control">
+          <option value="">Todos</option>
+          <option value="mensajeria">Mensajería</option>
+          <option value="estadisticas">Estadísticas</option>
+          <option value="reportes">Reportes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroResultado">Resultado</label>
+        <select id="filtroResultado" class="form-control">
+          <option value="">Todos</option>
+          <option value="ok">Correcto</option>
+          <option value="parcial">Parcial</option>
+          <option value="error">Con error</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filtroUsuario">Usuario</label>
+        <select id="filtroUsuario" class="form-control"><option value="">Todos</option></select>
+      </div>
+      <div class="field">
+        <label for="filtroDesde">Desde</label>
+        <input type="date" id="filtroDesde" class="form-control">
+      </div>
+      <div class="field">
+        <label for="filtroHasta">Hasta</label>
+        <input type="date" id="filtroHasta" class="form-control">
+      </div>
+      <button type="button" id="btnLimpiar" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
-    <div class="field-inline">
-      <label for="filtroResultado">Resultado</label>
-      <select id="filtroResultado">
-        <option value="">Todos</option>
-        <option value="ok">OK</option>
-        <option value="parcial">Parcial</option>
-        <option value="error">Error</option>
-      </select>
-    </div>
-    <div class="field-inline">
-      <label for="filtroUsuario">Usuario</label>
-      <select id="filtroUsuario"><option value="">Todos</option></select>
-    </div>
-    <div class="field-inline">
-      <label for="filtroDesde">Desde</label>
-      <input type="date" id="filtroDesde">
-    </div>
-    <div class="field-inline">
-      <label for="filtroHasta">Hasta</label>
-      <input type="date" id="filtroHasta">
-    </div>
-  </div>
 
-  <div class="card-table" style="padding: 1rem 1.25rem;">
-    <div class="auditoria-feed" id="feed">
-      <div class="empty-state">Cargando…</div>
-    </div>
+    <table id="tablaLogs">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Módulo</th>
+          <th>Detalle</th>
+          <th>Resultado</th>
+          <th>Usuario</th>
+        </tr>
+      </thead>
+      <tbody id="feed"></tbody>
+    </table>
     <div id="paginador"></div>
-  </div>
+  </section>
 
 </div>
 
 <div id="detalleLogModal" class="modal">
-  <div class="modal-content" style="max-width: 520px;">
+  <div class="modal-content con-partes">
     <div class="modal-header">
-      <div class="modal-title">Detalle del evento</div>
-      <button class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarDetalleLog()">
+      <h2 class="modal-title">Detalle del evento</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar title="Cerrar" aria-label="Cerrar">
         <span class="material-icons">close</span>
       </button>
     </div>
     <div class="modal-body">
-      <pre id="detalleLogBody" style="white-space:pre-wrap; font-size:0.82rem; background:var(--background-body); padding:12px; border-radius:8px; border:1px solid var(--border-color); margin:0;"></pre>
+      <dl class="detalle-log" id="detalleLogBody"></dl>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar>Cerrar</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-  const API = "http://127.0.0.1:8000/api/logs/";
-  let total = 0;
-
-  // Paginador global (shared/js/paginador.js), modo server-side
-  const pager = crearPaginador(document.getElementById("paginador"), {
-    porPagina:    20,
-    etiqueta:     "eventos",
-    claveStorage: "logs",
-    embebido:     true,
-    onChange:     () => cargar(),
-  });
-
-  const MODULO_LABEL = { mensajeria: 'Mensajería', estadisticas: 'Estadísticas', reportes: 'Reportes' };
-  const MODULO_ICONO = { mensajeria: 'mail', estadisticas: 'bar_chart', reportes: 'description' };
-  const RESULTADO_CLASE = { ok: 'log-ok', parcial: 'log-parcial', error: 'log-error' };
-  const RESULTADO_LABEL = { ok: 'OK', parcial: 'Parcial', error: 'Error' };
-
-  function tiempoRelativo(iso) {
-    const fecha = new Date(iso);
-    return fecha.toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  }
-
-  async function cargarUsuarios() {
-    const resp = await authFetch("http://127.0.0.1:8000/usuarios/api/usuarios/");
-    if (!resp || !resp.ok) return;
-    const usuarios = await resp.json();
-    const sel = document.getElementById("filtroUsuario");
-    usuarios.forEach(u => {
-      const opt = document.createElement("option");
-      opt.value = u.id;
-      opt.textContent = `${u.nombre} ${u.apellido}`;
-      sel.appendChild(opt);
-    });
-  }
-
-  function construirUrl() {
-    const url = new URL(API);
-    url.searchParams.set("limit", pager.porPagina);
-    url.searchParams.set("offset", pager.offset);
-    const modulo    = document.getElementById("filtroModulo").value;
-    const resultado = document.getElementById("filtroResultado").value;
-    const usuario   = document.getElementById("filtroUsuario").value;
-    const desde     = document.getElementById("filtroDesde").value;
-    const hasta     = document.getElementById("filtroHasta").value;
-    if (modulo)    url.searchParams.set("modulo", modulo);
-    if (resultado) url.searchParams.set("resultado", resultado);
-    if (usuario)   url.searchParams.set("usuario_id", usuario);
-    if (desde && hasta) {
-      url.searchParams.set("fecha_desde", desde);
-      url.searchParams.set("fecha_hasta", hasta);
-    }
-    return url;
-  }
-
-  let cacheRegistros = {};
-
-  async function cargar() {
-    const feed = document.getElementById("feed");
-    feed.innerHTML = `<div class="empty-state">Cargando…</div>`;
-
-    const resp = await authFetch(construirUrl().toString());
-    if (!resp || !resp.ok) {
-      feed.innerHTML = `<div class="empty-state">No se pudo cargar el log.</div>`;
-      return;
-    }
-    const data = await resp.json();
-    total = data.total;
-    const registros = data.resultados || [];
-    cacheRegistros = {};
-
-    if (!registros.length) {
-      feed.innerHTML = `<div class="empty-state"><span class="material-icons">receipt_long</span>Sin resultados para este filtro.</div>`;
-    } else {
-      feed.innerHTML = registros.map(r => {
-        cacheRegistros[r.id] = r;
-        const claseResultado = RESULTADO_CLASE[r.resultado] || '';
-        const icono = MODULO_ICONO[r.modulo] || 'circle';
-        const badgeModulo = MODULO_LABEL[r.modulo] || r.modulo;
-        const badgeResultado = r.resultado
-          ? `<span class="log-badge ${claseResultado}">${RESULTADO_LABEL[r.resultado] || r.resultado}</span>`
-          : '';
-        return `
-          <div class="feed-item" style="cursor:pointer;" onclick="verDetalleLog(${r.id})">
-            <div class="feed-icon ${claseResultado}"><span class="material-icons" style="font-size:16px;">${icono}</span></div>
-            <div style="flex:1;">
-              <div class="feed-desc">
-                <span class="log-badge-modulo">${badgeModulo}</span>
-                ${r.descripcion}
-                ${badgeResultado}
-              </div>
-              <div class="feed-meta">por ${r.usuario_nombre} · ${tiempoRelativo(r.fecha)}</div>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    pager.setTotal(total);
-  }
-
-  window.verDetalleLog = function (id) {
-    const r = cacheRegistros[id];
-    if (!r) return;
-    const info = {
-      modulo: r.modulo,
-      tipo_evento: r.tipo_evento,
-      resultado: r.resultado || '(sin resultado)',
-      usuario: r.usuario_nombre,
-      fecha: tiempoRelativo(r.fecha),
-      referencia_id: r.referencia_id,
-      detalle: r.detalle,
-    };
-    document.getElementById('detalleLogBody').textContent = JSON.stringify(info, null, 2);
-    document.getElementById('detalleLogModal').style.display = 'flex';
-  };
-  window.cerrarDetalleLog = function () {
-    document.getElementById('detalleLogModal').style.display = 'none';
-  };
-
-  ["filtroModulo", "filtroResultado", "filtroUsuario", "filtroDesde", "filtroHasta"].forEach(id => {
-    document.getElementById(id).addEventListener("change", () => { pager.irA(1); cargar(); });
-  });
-
-  cargarUsuarios();
-  cargar();
-})();
-</script>
+<script src="{% static 'shared/js/admin_logs.js' %}?v=1"></script>
 {% endblock %}
