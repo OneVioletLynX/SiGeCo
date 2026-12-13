@@ -1,49 +1,45 @@
 from django.urls import path
 from .views import (
-    home_ctacte,
-    ctacte_api_root,
-    MesPagoListCreate, MesPagoDetail,
     MetodoPagoListCreate, MetodoPagoDetail,
-    PagoListCreate, PagoDetail,
-    PagoDetalleListCreate, PagoDetalleDetail,
-    RegistrarPago, CotizarPago, AnularPago, Deudores,
-    MesesPendientes,
-    GenerarCuotasMes, ResumenMesActual, ResumenCobrosHoy
-
+    PagoListCreate, PagoDetail, AnularPago, EnviarComprobante, Cobradores,
+    RegistrarPago, CotizarPago, Deudores, MesesPendientes,
+    GenerarCuotasMes, EstadoCuotas, ResumenMesActual, ResumenCobrosHoy, Caja,
+    ParametrosCobroAPI,
 )
 
 app_name = 'ctacte'
 
+# Toda ruta nueva de este archivo necesita su sección en
+# backend/permisos.py (ENDPOINT_SECCION).
 urlpatterns = [
-    path('', ctacte_api_root, name='ctacte-root'),
-
-    # Meses de Pago
-    path('meses/', MesPagoListCreate.as_view(), name='mespago-list'),
-    path('meses/<int:pk>/', MesPagoDetail.as_view(), name='mespago-detail'),
-
-    # Métodos de Pago
+    # Métodos de pago
     path('metodos-pagos/', MetodoPagoListCreate.as_view(), name='metodopago-list'),
     path('metodos-pagos/<int:pk>/', MetodoPagoDetail.as_view(), name='metodopago-detail'),
 
-    # Pagos (Cabecera)
+    # Pagos: no se editan ni se borran, se anulan
     path('pagos/', PagoListCreate.as_view(), name='pago-list'),
     path('pagos/<int:pk>/', PagoDetail.as_view(), name='pago-detail'),
     path('pagos/<int:pk>/anular/', AnularPago.as_view(), name='pago-anular'),
-
-    # Detalles de Pago
-    path('pagos-detalle/', PagoDetalleListCreate.as_view(), name='pagodetalle-list'),
-    path('pagos-detalle/<int:pk>/', PagoDetalleDetail.as_view(), name='pagodetalle-detail'),
+    path('pagos/<int:pk>/enviar/', EnviarComprobante.as_view(), name='pago-enviar'),
+    path('cobradores/', Cobradores.as_view(), name='cobradores'),
 
     # Registrar un cobro completo (cabecera + meses en una sola operación)
     path('registrar-pago/', RegistrarPago.as_view(), name='registrar-pago'),
     path('cotizar-pago/',   CotizarPago.as_view(),   name='cotizar-pago'),
-    path('deudores/',       Deudores.as_view(),      name='deudores'),
 
-    # Cuotas pendientes / historial de un alumno
+    # Cuenta corriente de un alumno y deudores
     path('pendientes/', MesesPendientes.as_view(), name='ctacte-pendientes'),
+    path('deudores/',   Deudores.as_view(),        name='deudores'),
 
-
+    # Generación de cuotas
     path('generar-cuotas/', GenerarCuotasMes.as_view(), name='generar-cuotas'),
-    path('resumen-mes/',    ResumenMesActual.as_view(),  name='resumen-mes'),
-    path('resumen-hoy/',    ResumenCobrosHoy.as_view(),  name='resumen-hoy'),
+    path('estado-cuotas/',  EstadoCuotas.as_view(),     name='estado-cuotas'),
+    path('resumen-mes/',    ResumenMesActual.as_view(), name='resumen-mes'),
+
+    # Resumen del día y caja
+    path('resumen-hoy/', ResumenCobrosHoy.as_view(), name='resumen-hoy'),
+    path('caja/',        Caja.as_view(),             name='caja'),
+
+    # Parámetros de cobro: vencimiento, ciclo y deuda histórica (COB-23)
+    path('parametros/',  ParametrosCobroAPI.as_view(), name='parametros'),
 ]

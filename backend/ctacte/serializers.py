@@ -13,7 +13,7 @@ class MesPagoSerializer(serializers.ModelSerializer):
 class MetodoPagoSerializer(serializers.ModelSerializer):
     class Meta:
         model = MetodoPago
-        fields = ['id_metodo_pago', 'descripcion']
+        fields = ['id_metodo_pago', 'descripcion', 'activo']
         read_only_fields = ['id_metodo_pago']
 
 
@@ -44,14 +44,6 @@ class PagoDetalleLiteSerializer(serializers.ModelSerializer):
         ]
 
 
-class PagoDetalleSerializer(serializers.ModelSerializer):
-    """Escritura — para crear/editar detalles de pago individualmente."""
-    class Meta:
-        model = PagoDetalle
-        fields = ['id_detalle', 'pago', 'carrera', 'mes', 'anio_pago', 'id_concepto', 'importe']
-        read_only_fields = ['id_detalle']
-
-
 class PagoReadSerializer(serializers.ModelSerializer):
     """
     Solo lectura — para GET de pagos.
@@ -59,16 +51,23 @@ class PagoReadSerializer(serializers.ModelSerializer):
     """
     metodo       = serializers.CharField(source="id_metodo_pago.descripcion")
     alumno_nombre = serializers.SerializerMethodField()
+    alumno_dni   = serializers.SerializerMethodField()
+    carrera_nombre = serializers.SerializerMethodField()
     detalles     = serializers.SerializerMethodField()
 
     class Meta:
         model = Pago
         fields = [
             "id_pago",
+            "nro_recibo",
             "id_alumno",
             "alumno_nombre",
+            "alumno_dni",
+            "carrera_nombre",
             "fecha_pago",
+            "fecha_registro",
             "importe_total",
+            "recargo_no_cobrado",
             "metodo",
             "nro_comprobante",
             "observacion",
@@ -80,32 +79,28 @@ class PagoReadSerializer(serializers.ModelSerializer):
             "detalles",
         ]
 
-    def get_detalles(self, obj):
+    def _detalles(self, obj):
         # Un pago anulado trae sus detalles adjuntos a mano (el manager por
         # defecto de PagoDetalle excluye los de pagos anulados).
         detalles = getattr(obj, "_detalles_todos", None)
         if detalles is None:
             detalles = obj.detalles.all()
-        return PagoDetalleLiteSerializer(detalles, many=True).data
+        return detalles
+
+    def get_detalles(self, obj):
+        return PagoDetalleLiteSerializer(self._detalles(obj), many=True).data
+
+    def get_carrera_nombre(self, obj):
+        nombres = []
+        for d in self._detalles(obj):
+            if d.carrera.descripcion not in nombres:
+                nombres.append(d.carrera.descripcion)
+        return " / ".join(nombres)
 
     def get_alumno_nombre(self, obj):
-            if not obj.id_alumno:
-                return ""
-            return f"{obj.id_alumno.apellido}, {obj.id_alumno.nombre}"
+        if not obj.id_alumno:
+            return ""
+        return f"{obj.id_alumno.apellido}, {obj.id_alumno.nombre}"
 
-
-class PagoWriteSerializer(serializers.ModelSerializer):
-    """
-    Escritura — para POST/PUT de la cabecera de un pago.
-    Los detalles se crean por separado en RegistrarPago.
-    """
-    class Meta:
-        model = Pago
-        fields = [
-            "id_pago",
-            "id_alumno",
-            "fecha_pago",
-            "importe_total",
-            "id_metodo_pago",
-        ]
-        read_only_fields = ["id_pago"]
+    def get_alumno_dni(self, obj):
+        return obj.id_alumno.dni if obj.id_alumno else None

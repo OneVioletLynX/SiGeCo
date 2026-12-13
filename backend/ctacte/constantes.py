@@ -8,14 +8,16 @@ Antes el código asumía otra numeración (1 = Inscripción, 2 = Marzo … 11 =
 Diciembre), lo que impedía cobrar Diciembre y guardaba las inscripciones
 nuevas como "Enero" (ver sigeco.md, análisis Cobros + Carreras 2026-09-29).
 """
-from datetime import date
+import time
+from datetime import date, timedelta
 
 # ---- Meses ----
 MES_INSCRIPCION = 13
-# Ciclo lectivo que se cobra: Marzo a Diciembre. Enero/Febrero existen en los
-# datos históricos (se muestran y se pueden cobrar si quedaron impagos), pero
-# no se generan cuotas nuevas para esos meses.
-MESES_CUOTA = tuple(range(3, 13))
+# Ciclo lectivo que se cobra: por defecto Marzo a Diciembre, configurable
+# (ParametrosCobro; usar meses_cuota()). Los meses fuera del ciclo existen en
+# los datos históricos (se muestran y se pueden cobrar si quedaron impagos),
+# pero no se generan cuotas nuevas para ellos.
+MESES_CUOTA = tuple(range(3, 13))     # valor por defecto; usar meses_cuota()
 MESES_VALIDOS = tuple(range(1, 14))
 
 # ---- Estados de cuota (ctacte_estado_cuota) ----
@@ -31,7 +33,74 @@ CONCEPTO_RECARGO = 2
 CONCEPTO_INSCRIPCION = 4
 
 # ---- Vencimiento ----
-DIA_VENCIMIENTO = 10        # la cuota de cada mes vence el día 10
+DIA_VENCIMIENTO = 10        # valor por defecto; usar dia_vencimiento()
+DIA_VENCIMIENTO_MAXIMO = 28  # para que exista en todos los meses
+
+# ---- Límites para quien cobra (el rol ADMIN no los tiene) ----
+# Cuántos días hacia atrás se puede fechar un pago, y hasta cuántos días
+# después de registrado se puede anular. Evita que se alteren meses cerrados.
+DIAS_FECHA_ATRAS = 30
+DIAS_ANULACION = 30
+
+# ---- Claves de ctacte.Numerador / ctacte.EstadoTarea ----
+NUMERADOR_RECIBO = "recibo"
+TAREA_CUOTAS = "cuotas_diarias"
+
+
+# ---- Parámetros configurables (ctacte.ParametrosCobro) ----
+_POR_DEFECTO = {
+    "dia_vencimiento": DIA_VENCIMIENTO,
+    "mes_inicio_ciclo": MESES_CUOTA[0],
+    "mes_fin_ciclo": MESES_CUOTA[-1],
+    "anio_deuda_historica": 2012,
+}
+_cache = {"valores": None, "leido": 0.0}
+_DURACION_CACHE = 60     # segundos: se leen a cada rato en bucles de cuotas
+
+
+def invalidar_parametros():
+    _cache["valores"] = None
+
+
+def parametros():
+    """Parámetros de cobro vigentes (dict). Si la tabla no se puede leer
+    (base sin migrar), los valores por defecto."""
+    if _cache["valores"] is not None and time.monotonic() - _cache["leido"] < _DURACION_CACHE:
+        return _cache["valores"]
+    valores = dict(_POR_DEFECTO)
+    try:
+        from django.apps import apps
+        modelo = apps.get_model("ctacte", "ParametrosCobro")
+        fila = modelo.objects.filter(pk=1).values(*_POR_DEFECTO.keys()).first()
+        if fila:
+            valores.update(fila)
+    except Exception:
+        pass
+    _cache.update(valores=valores, leido=time.monotonic())
+    return valores
+
+
+def dia_vencimiento():
+    return parametros()["dia_vencimiento"]
+
+
+def meses_cuota():
+    p = parametros()
+    return tuple(range(p["mes_inicio_ciclo"], p["mes_fin_ciclo"] + 1))
+
+
+def anio_deuda_historica():
+    return parametros()["anio_deuda_historica"]
+
+
+_NOMBRES_MES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+                "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def texto_ciclo():
+    """'de marzo a diciembre' (para mostrar)."""
+    p = parametros()
+    return f"de {_NOMBRES_MES[p['mes_inicio_ciclo'] - 1]} a {_NOMBRES_MES[p['mes_fin_ciclo'] - 1]}"
 
 
 def orden_mes(id_mes):
@@ -50,15 +119,43 @@ def fecha_referencia(anio, id_mes):
 
 
 def fecha_vencimiento(anio, id_mes):
-    """Vencimiento de la cuota: día 10 de su mes. La inscripción no vence."""
-    if id_mes == MES_INSCRIPCION:
+    """Vencimiento de la cuota: el día configurado de su mes (10 por
+    defecto); si cae sábado o domingo, pasa al lunes. La inscripción no
+    vence."""
+    if int(id_mes) == MES_INSCRIPCION:
         return None
-    return date(int(anio), int(id_mes), DIA_VENCIMIENTO)
+    venc = date(int(anio), int(id_mes), dia_vencimiento())
+    if venc.weekday() >= 5:
+        venc += timedelta(days=7 - venc.weekday())
+    return venc
 
 
 def esta_vencida(anio, id_mes, hoy=None):
     venc = fecha_vencimiento(anio, id_mes)
     return bool(venc and (hoy or date.today()) > venc)
+
+
+def vencimiento_de(cuota):
+    """Vencimiento de una cuota ya generada: el propio si lo tiene (primera
+    cuota de quien se inscribió pasado el vencimiento) o el de su mes."""
+    propio = getattr(cuota, "vencimiento", None)
+    return propio or fecha_vencimiento(cuota.anio, cuota.mes_id)
+
+
+def cuota_vencida(cuota, hoy=None):
+    venc = vencimiento_de(cuota)
+    return bool(venc and (hoy or date.today()) > venc)
+
+
+def vencimiento_primera_cuota(anio, id_mes, inscripcion):
+    """Decisión del 2026-12-11: si la inscripción es posterior al vencimiento
+    de su mes, esa cuota vence el mismo día del mes siguiente (con el corrimiento
+    al lunes). Devuelve None cuando corresponde el vencimiento normal."""
+    venc = fecha_vencimiento(anio, id_mes)
+    if not venc or not inscripcion or inscripcion <= venc:
+        return None
+    anio_sig, mes_sig = (int(anio) + 1, 1) if int(id_mes) == 12 else (int(anio), int(id_mes) + 1)
+    return fecha_vencimiento(anio_sig, mes_sig)
 
 
 def concepto_de_mes(id_mes):

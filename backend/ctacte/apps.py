@@ -30,7 +30,7 @@ class CtacteConfig(AppConfig):
         """
         Sin Celery/Redis: un hilo que una vez por día (al arrancar y después
         cada vez que cambia la fecha, revisando cada hora) genera las cuotas
-        del mes en curso y marca como 'Vencida' las impagas pasado el día 10.
+        del mes en curso y marca como "Vencida" las impagas pasado su vencimiento.
         Ambas operaciones son idempotentes.
         """
         def worker():
@@ -47,6 +47,18 @@ class CtacteConfig(AppConfig):
                         ultimo_dia = hoy
                     except Exception:
                         logger.exception("Error en la tarea diaria de cuotas")
+                    # Backup automático del día (ADM-06): usa este mismo hilo
+                    # para no sumar otro. Nunca lanza; deja su estado registrado.
+                    from usuarios.backup import backup_automatico
+                    backup_automatico(hoy)
+                    # ADM-29: logs de módulo de más de 2 años (la auditoría no se borra)
+                    try:
+                        from auditoria.models import limpiar_logs_viejos
+                        borrados = limpiar_logs_viejos(hoy)
+                        if borrados:
+                            logger.info("Logs de módulo de más de 2 años borrados: %s", borrados)
+                    except Exception:
+                        logger.exception("Error al limpiar los logs de módulo viejos")
                 time.sleep(3600)
 
         threading.Thread(target=worker, daemon=True, name="cuotas-diarias").start()
