@@ -1,145 +1,31 @@
 /* ===============================
-   MODAL — reusa .modal/.modal-content globales de style.css (antes: 4to
-   sistema de modal propio del proyecto, .historial-overlay/.historial-dialog,
-   ver estilos.md). Solo se define acá el header/body/footer, mismo patrón
-   que ya usan mensajes.css/cobros.css.
+   Carreras — solo disposición propia de la pantalla (design.md §15).
+   Botones, campos, chips, modal, menú, avisos y tabla vienen de style.css.
    =============================== */
 
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1.1rem 1.5rem;
-  border-bottom: 1px solid var(--border-color);
+.carreras-page { max-width: 1200px; margin: 0 auto; }
+
+/* Ayuda que vale para toda la fila de precios */
+.form-grid .ayuda-fila { margin-top: -8px; }
+
+/* Punto del color propio de la carrera, junto al nombre (CAR-33) */
+.dot-carrera {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
 }
 
-.modal-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-title-color);
-}
+.link-alumnos-carrera { color: var(--color-primary); font-weight: 700; text-decoration: none; }
+.link-alumnos-carrera:hover { text-decoration: underline; }
 
-.modal-body {
-  padding: 1.25rem 1.5rem;
-  overflow-y: auto;
-  max-height: 70vh;
-}
-
-.modal-close-btn {
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0 0.25rem;
-  transition: color 0.15s;
-}
-.modal-close-btn:hover { color: var(--color-danger); }
-
-.modal-footer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-color);
-}
-
-.btn-guardar-modal {
-  background: var(--color-primary);
-  color: #fff;
-  border: none;
-  border-radius: 7px;
-  padding: 0.5rem 1.4rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: inherit;
-  transition: opacity 0.15s;
-}
-.btn-guardar-modal:hover { opacity: 0.88; }
+.historial-grupo + .historial-grupo { margin-top: 20px; }
 
 /* ===============================
-   FORMULARIO dentro del modal — mismo patrón .field/.form-grid/.form-col-full
-   que ya usan mensajes.css/cobros.css (antes: .form-field/.form-row-2 propios,
-   ver estilos.md).
+   Selector de color: paleta curada + uno a elección
    =============================== */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 0;
-}
-.form-col-full { grid-column: span 2; }
-
-.field label {
-  display: block;
-  margin-bottom: 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.field input, .field select {
-  width: 100%;
-  height: 38px;
-  padding: 0 0.75rem;
-  border: 1.5px solid var(--border-color);
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.field input:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(5, 61, 78, 0.1);
-}
-
-.field input.has-error { border-color: var(--color-danger); }
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-color);
-}
-
-/* ===============================
-   TÍTULOS DE SECCIÓN DEL FORM — ícono + texto + borde inferior, primera
-   implementación real del patrón .fieldset-title documentado en estilos.md
-   §4 (agrupa formularios largos en secciones, no existía todavía en
-   ningún módulo).
-   =============================== */
-
-.fieldset-title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 1.4rem 0 0.75rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--border-color);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-title-color);
-}
-.fieldset-title:first-child { margin-top: 0; }
-.fieldset-title .material-icons { font-size: 17px; color: var(--color-primary); }
-
-/* ===============================
-   COLOR PICKER — grilla de swatches cuadrados con check al seleccionar
-   (antes: puntitos chicos en una fila, paleta de 10 tonos oscuros/apagados
-   sin variedad de matices ni forma de elegir un color fuera de esa lista).
-   =============================== */
-
 .color-picker {
   display: grid;
   grid-template-columns: repeat(auto-fill, 40px);
@@ -150,16 +36,16 @@
   position: relative;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   border: none;
-  box-shadow: 0 0 0 1px rgba(0,0,0,0.08);
+  box-shadow: 0 0 0 1px var(--border-color);
   transition: transform 0.15s, box-shadow 0.15s;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.color-option:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }
+.color-option:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
 
 .color-option .material-icons {
   font-size: 18px;
@@ -168,35 +54,21 @@
   transform: scale(0.6);
   transition: all 0.15s;
 }
-.color-option.selected {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-primary);
-}
+.color-option:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.color-option.selected { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-primary); }
 .color-option.selected .material-icons { opacity: 1; transform: scale(1); }
 
 .color-option.color-custom-swatch {
   background: var(--background-body);
   border: 1.5px dashed var(--border-color);
   box-shadow: none;
-  color: var(--text-muted);
 }
-.color-option.color-custom-swatch .material-icons {
-  opacity: 1;
-  transform: scale(1);
-  color: var(--text-muted);
-  font-size: 20px;
-}
-.color-option.color-custom-swatch.selected {
-  border-style: solid;
-  color: #fff;
-}
+.color-option.color-custom-swatch .material-icons { opacity: 1; transform: scale(1); color: var(--text-muted); font-size: 20px; }
+.color-option.color-custom-swatch.selected { border-style: solid; }
 .color-option.color-custom-swatch.selected .material-icons { color: #fff; }
 
-.color-custom-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.75rem;
-}
+.color-custom-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.color-custom-row.hidden { display: none; }
 .color-custom-row input[type="color"] {
   width: 40px;
   height: 38px;
@@ -206,207 +78,14 @@
   cursor: pointer;
   background: none;
 }
-.color-hex-input {
-  flex: 1;
-  text-transform: uppercase;
-  font-family: "Courier New", monospace;
-  letter-spacing: 0.03em;
-}
+.color-hex-input { flex: 1; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 
-.color-preview-wrap {
-  display: flex;
-  margin-top: 0.9rem;
-}
+.color-preview-wrap { display: flex; margin-top: 12px; }
 
-.chip-demo {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  border-radius: 20px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  transition: all 0.2s;
-}
-
-.chip-demo .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-@media (max-width: 480px) {
-  .form-grid { grid-template-columns: 1fr; }
-  .form-col-full { grid-column: span 1; }
-}
-
-/* ===============================
-   LINK "N ALUMNOS" → Alumnos filtrado por esta carrera
-   =============================== */
-
-.link-alumnos-carrera {
-  color: var(--color-primary);
-  font-weight: 600;
-  font-size: 0.88rem;
-  text-decoration: none;
-}
-.link-alumnos-carrera:hover { text-decoration: underline; }
-
-/* ===============================
-   MENÚ ⋮ DE ACCIONES
-   =============================== */
-
-.dropdown-menu-carrera {
-  position: fixed;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
-  min-width: 170px;
-  z-index: 1000;
-  overflow: hidden;
-  padding: 4px 0;
-}
-
-.menu-item-carrera {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  width: 100%;
-  padding: 0.55rem 1rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 0.88rem;
-  color: #374151;
-  text-align: left;
-  font-family: inherit;
-  transition: background 0.15s;
-}
-.menu-item-carrera:hover { background: #f3f4f6; }
-.menu-item-carrera.danger { color: var(--color-danger); }
-
-/* ===============================
-   BOTÓN DANGER CONFIRM
-   =============================== */
-
-.btn-danger-confirm {
-  background: var(--color-danger);
-  color: #fff;
-  border: none;
-  border-radius: 7px;
-  padding: 0.5rem 1.2rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: inherit;
-  transition: opacity 0.15s;
-}
-.btn-danger-confirm:hover { opacity: 0.88; }
-
-/* ===============================
-   HISTORIAL DE VALORES — contenido (el modal en sí ya es .modal/.modal-content)
-   =============================== */
-
-.historial-section-title {
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  margin: 0 0 0.6rem;
-}
-
-.historial-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-  margin-bottom: 1.5rem;
-}
-.historial-table th {
-  text-align: left;
-  padding: 0.45rem 0.75rem;
-  background: #f9fafb;
-  border-bottom: 2px solid var(--border-color);
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.historial-table td {
-  padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid #f0f0f0;
-  color: var(--text-color);
-}
-.historial-table tr:last-child td { border-bottom: none; }
-.historial-table tr:hover td { background: #f9fafb; }
-
-.historial-vigente-badge {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 700;
-  background: #dcfce7;
-  color: #166534;
-  border-radius: 999px;
-  padding: 1px 9px;
-  margin-left: 6px;
-  vertical-align: middle;
-}
-
-.historial-empty {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 2rem 0;
-  font-size: 0.9rem;
-}
-
-/* =====================================================
-   2026-09-29 — menú ⋮ sin estilos en línea, Reactivar en verde,
-   aviso "Sin precios", textos del modal de baja
-   ===================================================== */
-.btn-menu-carrera {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0.3rem 0.6rem;
-  border-radius: 6px;
-  color: var(--text-muted);
-  font-size: 1.4rem;
-  line-height: 1;
-  transition: background 0.15s;
-}
-.btn-menu-carrera:hover { background: #f3f4f6; }
-.menu-item-carrera .material-icons { font-size: 18px; color: var(--text-muted); }
-.menu-item-carrera.danger .material-icons { color: var(--color-danger); }
-.menu-item-carrera.success { color: var(--color-success-dark); }
-.menu-item-carrera.success .material-icons { color: var(--color-success-dark); }
-.menu-item-carrera-separador { border-top: 1px solid var(--border-color); margin: 4px 0; }
-
-.chip-sin-precios {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 6px;
-  padding: 1px 8px 1px 5px;
-  border-radius: 999px;
-  background: var(--color-warning-light);
-  color: var(--color-warning-dark);
-  font-size: 0.7rem;
-  font-weight: 700;
-  vertical-align: middle;
-  cursor: help;
-}
-.chip-sin-precios .material-icons { font-size: 14px; }
-
-.baja-carrera-texto { margin: 0 0 0.6rem; color: var(--text-color); font-size: 0.95rem; }
-.baja-carrera-aviso {
-  margin: 0 0 1.1rem;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--color-warning-light);
-  color: var(--color-warning-dark);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.baja-carrera-aviso.sin-activos { background: var(--background-body); color: var(--text-muted); font-weight: 400; }
-#checkInactivarAlumnos:disabled + span { opacity: 0.5; }
+/* Reactivar carrera eligiendo alumnos (CAR-26) */
+.reactivar-scroll { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; }
+.reactivar-scroll .dato-secundario { display: inline; margin-left: 6px; }
+/* Aumento masivo (CAR-22) */
+.fila-checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+#aumentoPrevia table { margin-top: 8px; }
+#modalAumento .form-grid { margin-top: 16px; }

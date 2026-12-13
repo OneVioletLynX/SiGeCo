@@ -4,25 +4,37 @@
 {% block title %}Carreras{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/carreras.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'shared/css/carreras.css' %}?v=7">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="carreras-page">
 
-  <!-- Encabezado de página -->
-  <div class="form-header">
-    <h1>Carreras</h1>
-  </div>
+  <header class="page-header">
+    <div>
+      <h1>Carreras</h1>
+      <p class="contexto">Carreras del instituto con sus precios vigentes y sus alumnos.</p>
+    </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExportarCarreras" title="Descarga las carreras que muestra la tabla, con sus precios y alumnos (se abre con Excel)">
+        <span class="material-icons">download</span> Exportar
+      </button>
+      <button type="button" class="btn btn-secondary oculto" id="btnAumentoMasivo" title="Aplica un porcentaje a los precios de varias carreras de una vez">
+        <span class="material-icons">trending_up</span> Aumento masivo
+      </button>
+      <button type="button" class="btn btn-primary" id="btnNuevaCarrera">
+        <span class="material-icons">add</span> Nueva carrera
+      </button>
+    </div>
+  </header>
 
-  <!-- Buscador + filtro + botón -->
-  <div class="filter-container" id="barraBusqueda" style="justify-content: space-between;">
-    <div style="display:flex; gap:1rem; flex-wrap:wrap;">
-      <div>
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
         <label for="buscadorCarrera">Buscar</label>
-        <input type="text" id="buscadorCarrera" class="form-control" placeholder="Nombre de carrera" style="width:260px;">
+        <input type="search" id="buscadorCarrera" class="form-control" placeholder="Nombre de la carrera">
       </div>
-      <div>
+      <div class="field">
         <label for="filtroEstadoCarrera">Estado</label>
         <select id="filtroEstadoCarrera" class="form-control">
           <option value="all">Todos</option>
@@ -30,141 +42,240 @@
           <option value="Inactivo">Inactivo</option>
         </select>
       </div>
+      <button type="button" id="btnLimpiarFiltros" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
-    <button class="button-predeterminado" id="btnNuevaCarrera" style="align-self:flex-end;">
-      <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
-      Nueva Carrera
-    </button>
-  </div>
 
-  <!-- Tabla -->
-  <table id="sortableTable">
-    <thead>
-      <tr>
-        <th>Nombre</th>
-        <th>Estado</th>
-        <th>Cuota</th>
-        <th>Inscripción</th>
-        <th>Alumnos</th>
-        <th class="acciones-col">Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tabla-carreras"></tbody>
-  </table>
+    <table id="sortableTable">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Estado</th>
+          <th class="num">Cuota</th>
+          <th class="num">Inscripción</th>
+          <th class="num">Alumnos</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-carreras"></tbody>
+    </table>
+  </section>
 
 </div>
 
-<!-- Modal alta/edición de carrera (reusa .modal/.modal-content globales) -->
+<!-- Menú de acciones de una fila (uno solo, se ubica junto al botón) -->
+<div id="menuCarrera" class="dropdown-menu hidden">
+  <button type="button" data-accion="editar"><span class="material-icons">edit</span> Editar</button>
+  <button type="button" data-accion="historial"><span class="material-icons">history</span> Ver historial de precios</button>
+  <button type="button" data-accion="estado" id="menuCarreraEstado"></button>
+  <button type="button" data-accion="eliminar" class="peligro" id="menuCarreraEliminar">
+    <span class="material-icons">delete</span> Eliminar carrera
+  </button>
+</div>
+
+<!-- Modal alta/edición de carrera -->
 <div id="modalCarrera" class="modal">
-  <div class="modal-content" style="padding:0; gap:0; max-width:520px;">
+  <div class="modal-content con-partes">
     <div class="modal-header">
-      <div class="modal-title" id="formCarreraTitle">Nueva Carrera</div>
-      <button type="button" class="modal-close-btn" id="btnCerrarCarreraModal">&#x2715;</button>
+      <h2 class="modal-title" id="formCarreraTitle">Nueva carrera</h2>
+      <button type="button" class="icon-btn sin-borde" id="btnCerrarCarreraModal" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
     </div>
 
-    <form id="formCarrera">
+    <form id="formCarrera" class="modal-form">
       {% csrf_token %}
       <input type="hidden" id="carreraId">
       <input type="hidden" id="colorCarrera">
 
       <div class="modal-body">
 
-        <p class="fieldset-title"><span class="material-icons">school</span> Datos básicos</p>
+        <p class="fieldset-title">Datos básicos</p>
         <div class="form-grid">
-          <div class="field form-col-full">
+          <div class="field span-2">
             <label for="descripcion">Nombre <span class="required">*</span></label>
-            <input type="text" id="descripcion" placeholder="Ej: Tecnicatura en Informática">
+            <input type="text" id="descripcion" class="form-control" placeholder="Ej.: Tecnicatura en Informática">
             <span class="error-msg" id="error-descripcion"></span>
           </div>
         </div>
 
-        <p class="fieldset-title"><span class="material-icons">payments</span> Precio</p>
-        <div class="form-grid">
+        <p class="fieldset-title">Precios</p>
+        <div class="form-grid cols-3">
           <div class="field">
             <label for="inscripcion">Inscripción <span class="required">*</span></label>
-            <input type="number" id="inscripcion" placeholder="0" min="0">
+            <div class="importe-campo"><span class="signo">$</span><input type="number" id="inscripcion" class="form-control" placeholder="0,00" min="0" step="0.01"></div>
             <span class="error-msg" id="error-inscripcion"></span>
           </div>
-
           <div class="field">
             <label for="cuota">Cuota mensual <span class="required">*</span></label>
-            <input type="number" id="cuota" placeholder="0" min="0">
+            <div class="importe-campo"><span class="signo">$</span><input type="number" id="cuota" class="form-control" placeholder="0,00" min="0" step="0.01"></div>
             <span class="error-msg" id="error-cuota"></span>
           </div>
-
           <div class="field">
-            <label for="recargo">Recargo por cuota atrasada</label>
-            <input type="number" id="recargo" placeholder="0" min="0">
-            <span class="text-helper">Se suma por cada cuota vencida cuando quien cobra activa "Recargo".</span>
+            <label for="recargo">Recargo</label>
+            <div class="importe-campo"><span class="signo" id="recargoSigno">$</span><input type="number" id="recargo" class="form-control" placeholder="0,00" min="0" step="0.01"></div>
             <span class="error-msg" id="error-recargo"></span>
           </div>
+          <div class="field">
+            <label for="recargoTipo">El recargo es</label>
+            <select id="recargoTipo" class="form-control">
+              <option value="FIJO">Monto fijo ($)</option>
+              <option value="PORCENTAJE">Porcentaje (%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="precioDesde">Rigen desde</label>
+            <input type="date" id="precioDesde" class="form-control">
+            <span class="error-msg" id="error-desde"></span>
+          </div>
+          <span class="helper span-2 ayuda-fila">El recargo se suma a cada cuota vencida, si quien cobra lo aplica. Al cambiar un precio, las cuotas sin pagar pasan al precio nuevo el día que empieza a regir (vacío: hoy). Si había un aumento programado, se reemplaza.</span>
+          <div class="aviso aviso-info span-2" id="avisoProgramados" hidden></div>
         </div>
 
-        <p class="fieldset-title"><span class="material-icons">palette</span> Identidad visual</p>
-        <div class="form-grid">
-          <div class="field form-col-full">
-            <div class="color-picker" id="colorPicker"></div>
-
-            <div class="color-custom-row hidden" id="colorCustomRow">
-              <input type="color" id="colorCustomPicker" value="#1E3A8A">
-              <input type="text" id="colorCustomHex" class="color-hex-input" placeholder="#1E3A8A" maxlength="7">
-            </div>
-
-            <div class="color-preview-wrap">
-              <span class="chip-demo">
-                <span class="dot"></span>
-                Nombre
-              </span>
-            </div>
+        <p class="fieldset-title">Datos de la carrera</p>
+        <div class="form-grid cols-3">
+          <div class="field">
+            <label for="carreraTitulo">Título que otorga</label>
+            <input type="text" id="carreraTitulo" class="form-control" maxlength="200">
+          </div>
+          <div class="field">
+            <label for="carreraDuracion">Duración</label>
+            <input type="text" id="carreraDuracion" class="form-control" maxlength="50" placeholder="3 años">
+          </div>
+          <div class="field">
+            <label for="carreraModalidad">Modalidad</label>
+            <select id="carreraModalidad" class="form-control">
+              <option value="">Sin indicar</option>
+              <option value="PRESENCIAL">Presencial</option>
+              <option value="SEMIPRESENCIAL">Semipresencial</option>
+              <option value="VIRTUAL">A distancia</option>
+            </select>
           </div>
         </div>
 
-        <div class="form-actions">
-          <button type="button" class="btn-cancel" id="btnCancelarForm">Cancelar</button>
-          <button type="submit" class="btn-guardar-modal" id="btnGuardarCarrera">Guardar</button>
+        <p class="fieldset-title">Color</p>
+        <div class="color-picker" id="colorPicker"></div>
+        <div class="color-custom-row hidden" id="colorCustomRow">
+          <input type="color" id="colorCustomPicker" value="#1E3A8A">
+          <input type="text" id="colorCustomHex" class="form-control color-hex-input" placeholder="#1E3A8A" maxlength="7">
         </div>
+        <div class="color-preview-wrap">
+          <span class="chip chip-neutro chip-demo"><span class="dot"></span>Nombre</span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnCancelarForm">Cancelar</button>
+        <button type="submit" class="btn btn-primary btn-guardar-modal" id="btnGuardarCarrera">Guardar carrera</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Modal confirmación dar de baja carrera (reusa .modal/.modal-content globales) -->
+<!-- Modal: dar de baja una carrera -->
 <div id="modalBajaCarrera" class="modal">
-  <div class="modal-content" style="max-width:420px; padding:0; gap:0;">
+  <div class="modal-content con-partes angosto">
     <div class="modal-header">
-      <div class="modal-title">Dar de baja la carrera</div>
-      <button class="modal-close-btn" id="btnCerrarBaja">&#x2715;</button>
+      <h2 class="modal-title">Dar de baja la carrera</h2>
+      <button type="button" class="icon-btn sin-borde" id="btnCerrarBaja" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
     </div>
     <div class="modal-body">
-      <p class="baja-carrera-texto">
-        <strong id="bajaCarreraNombre"></strong> quedará <strong>inactiva</strong> y no podrán inscribirse nuevos alumnos.
-        Los alumnos que ya están cursando seguirán generando cuotas normalmente.
-      </p>
-      <p class="baja-carrera-aviso" id="bajaCarreraAviso"></p>
-      <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.9rem; color:var(--text-color); margin-bottom:1.25rem;">
-        <input type="checkbox" id="checkInactivarAlumnos" style="margin-top:3px; cursor:pointer;">
-        <span>
-          Dar de baja también a los <strong id="bajaCarreraActivos">alumnos activos</strong> de esta carrera
-          <br><span style="font-size:0.8rem; color:var(--text-muted);">Los alumnos egresados no se verán afectados.</span>
-        </span>
+      <p><strong id="bajaCarreraNombre"></strong> queda <strong>inactiva</strong>: no se pueden inscribir alumnos nuevos.</p>
+      <div class="aviso aviso-aviso" id="bajaCarreraAviso"></div>
+      <label class="check">
+        <input type="checkbox" id="checkInactivarAlumnos">
+        <span>Dar de baja también a los <strong id="bajaCarreraActivos">alumnos activos</strong></span>
       </label>
-      <div class="modal-footer-actions">
-        <button class="btn-cancel" id="btnCancelarBaja">Cancelar</button>
-        <button class="btn-danger-confirm" id="btnConfirmarBaja">Confirmar baja</button>
-      </div>
+      <p class="helper" id="bajaCarreraConsecuencia">Si no se tilda, los alumnos que la cursan siguen activos y se les siguen generando cuotas. Si se tilda, quedan inactivos: dejan de generar cuotas y conservan la deuda que ya tienen. Los egresados no cambian.</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarBaja">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="btnConfirmarBaja">Dar de baja la carrera</button>
     </div>
   </div>
 </div>
 
-<!-- Modal historial de valores (reusa .modal/.modal-content globales) -->
-<div id="modalHistorial" class="modal">
-  <div class="modal-content" style="padding:0; gap:0; max-width:680px;">
+<!-- Modal: reactivar carrera eligiendo alumnos (CAR-26) -->
+<div class="modal" id="modalReactivar" role="dialog" aria-modal="true" aria-labelledby="reactivarTitulo" style="display:none">
+  <div class="modal-content con-partes">
     <div class="modal-header">
-      <div class="modal-title" id="historialTitulo">Historial de valores</div>
-      <button class="modal-close-btn" id="btnCerrarHistorial">&#x2715;</button>
+      <h2 class="modal-title" id="reactivarTitulo">Reactivar carrera</h2>
+    </div>
+    <div class="modal-body">
+      <p>Se van a poder inscribir alumnos otra vez. Elegí qué alumnos inactivos vuelven a quedar activos: desde ahora se les generan cuotas. Los que no elijas siguen inactivos.</p>
+      <div id="reactivarLista"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarReactivar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnConfirmarReactivar">Reactivar carrera</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: aumento masivo (CAR-22) -->
+<div class="modal" id="modalAumento" role="dialog" aria-modal="true" aria-labelledby="aumentoTitulo" style="display:none">
+  <div class="modal-content con-partes ancho">
+    <div class="modal-header">
+      <h2 class="modal-title" id="aumentoTitulo">Aumento masivo de precios</h2>
+    </div>
+    <div class="modal-body">
+      <p class="fieldset-title">Carreras</p>
+      <div id="aumentoCarreras"></div>
+      <span class="error-msg" id="error-aumento-carreras"></span>
+      <div class="form-grid cols-3">
+        <div class="field">
+          <label for="aumentoPorcentaje">Aumento <span class="required">*</span></label>
+          <div class="importe-campo"><span class="signo">%</span><input type="number" id="aumentoPorcentaje" class="form-control" min="0.01" max="300" step="0.01" placeholder="10"></div>
+          <span class="error-msg" id="error-aumento-porcentaje"></span>
+        </div>
+        <div class="field">
+          <label for="aumentoRedondeo">Redondear a</label>
+          <select id="aumentoRedondeo" class="form-control">
+            <option value="1">$ 1 (hacia arriba)</option>
+            <option value="10">$ 10 (hacia arriba)</option>
+            <option value="100" selected>$ 100 (hacia arriba)</option>
+            <option value="1000">$ 1.000 (hacia arriba)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="aumentoDesde">Rige desde</label>
+          <input type="date" id="aumentoDesde" class="form-control">
+          <span class="error-msg" id="error-aumento-desde"></span>
+        </div>
+      </div>
+      <p class="fieldset-title">Qué precios</p>
+      <div class="fila-checks">
+        <label class="check"><input type="checkbox" class="aumento-concepto" value="cuota" checked> Cuota mensual</label>
+        <label class="check"><input type="checkbox" class="aumento-concepto" value="inscripcion" checked> Inscripción</label>
+        <label class="check"><input type="checkbox" class="aumento-concepto" value="recargo"> Recargo fijo</label>
+      </div>
+      <span class="error-msg" id="error-aumento-conceptos"></span>
+      <span class="helper">Vacío "Rige desde": hoy, y las cuotas sin pagar pasan al precio nuevo (no la deuda histórica). Con una fecha futura queda programado y reemplaza otro aumento programado. Un recargo en % no se toca: ya sigue a la cuota.</span>
+      <div id="aumentoPrevia"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCancelarAumento">Cancelar</button>
+      <button type="button" class="btn btn-secondary" id="btnPreviaAumento">Ver cómo queda</button>
+      <button type="button" class="btn btn-primary" id="btnAplicarAumento" disabled>Aplicar aumento</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: historial de precios -->
+<div id="modalHistorial" class="modal">
+  <div class="modal-content con-partes ancho">
+    <div class="modal-header">
+      <h2 class="modal-title" id="historialTitulo">Historial de precios</h2>
+      <button type="button" class="icon-btn sin-borde" id="btnCerrarHistorial" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
     </div>
     <div class="modal-body">
       <div id="historialContent"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" id="btnCerrarHistorialPie">Cerrar</button>
     </div>
   </div>
 </div>
@@ -172,5 +283,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/carreras.js' %}?v=7"></script>
+<script src="{% static 'shared/js/carreras.js' %}?v=21"></script>
 {% endblock %}
