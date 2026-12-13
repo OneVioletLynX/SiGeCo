@@ -1,13 +1,33 @@
 from datetime import date
 from django.db.models import Count, Max, Min, Avg, Case, When, IntegerField, ExpressionWrapper
 from alumnos.models import Alumno
-from carreras.models import CarreraCursada, Carrera, Estado
+from carreras.models import CarreraCursada, Carrera
+from carreras import estados
 from django.db.models.functions import ExtractYear
 from ctacte.models import Pago, PagoDetalle, MesPago
 from django.utils import timezone
 
-ID_ACTIVO   = 1
-ID_INACTIVO = 2  # "baja" (ver carreras.CarreraCursada / módulo Alumnos)
+ID_ACTIVO   = estados.ACTIVO
+ID_INACTIVO = estados.INACTIVO  # "baja"
+
+# Edades que se toman como dato válido. Hay fechas de nacimiento cargadas con
+# el año en curso (edad 0) que arrastraban el promedio y no entraban en ningún
+# grupo del gráfico: el promedio y el gráfico usan el mismo filtro.
+EDAD_MINIMA = 15
+EDAD_MAXIMA = 99
+
+
+def _edades_validas(anio):
+    return (
+        Alumno.objects.filter(fecha_nacimiento__isnull=False)
+        .annotate(edad=ExpressionWrapper(anio - ExtractYear('fecha_nacimiento'), output_field=IntegerField()))
+        .filter(edad__gte=EDAD_MINIMA, edad__lte=EDAD_MAXIMA)
+    )
+
+
+def _decimal(valor, decimales=1):
+    """17,8 — coma decimal, como en el resto del sistema."""
+    return f"{valor:.{decimales}f}".replace(".", ",")
 
 
 # =====================================================
@@ -15,7 +35,6 @@ ID_INACTIVO = 2  # "baja" (ver carreras.CarreraCursada / módulo Alumnos)
 # =====================================================
 
 def get_kpis_alumnos():
-    ID_FINALIZADO = 4
     anio_actual   = timezone.now().year
 
     # --- Alumnos activos ---
@@ -25,10 +44,7 @@ def get_kpis_alumnos():
     cant_alumnos_activos = alumnos_activos_ids.count()
 
     # --- Egresados ---
-    try:
-        id_estado_egresado = Estado.objects.get(descripcion__iexact='Finalizado').id_estado
-    except Estado.DoesNotExist:
-        id_estado_egresado = ID_FINALIZADO
+    id_estado_egresado = estados.FINALIZADO
 
     cant_alumnos_egresados = CarreraCursada.objects.filter(
         id_estado__id_estado=id_estado_egresado
@@ -38,11 +54,6 @@ def get_kpis_alumnos():
     cant_alumnos_ingresantes = CarreraCursada.objects.filter(
         anio_ingreso=anio_actual
     ).values('alumno_id').distinct().count()
-
-    # --- Tasa de retención ---
-    cant_total = Alumno.objects.count()
-    tasa_retencion = (cant_alumnos_activos / cant_total * 100) if cant_total > 0 else 0
-    tasa_retencion_fmt = f"{tasa_retencion:.1f}%"
 
     # --- Promedio años de permanencia ---
     permanencia_data = Alumno.objects.filter(
@@ -66,14 +77,14 @@ def get_kpis_alumnos():
     promedio_meses           = total_meses / total_alumnos if total_alumnos > 0 else 0
     promedio_anos            = int(promedio_meses // 12)
     promedio_meses_restantes = int(promedio_meses % 12)
-    promedio_permanencia_fmt = f"{promedio_anos} año/s y {promedio_meses_restantes} meses"
+    promedio_permanencia_fmt = (
+        f"{promedio_anos} {'año' if promedio_anos == 1 else 'años'} y "
+        f"{promedio_meses_restantes} {'mes' if promedio_meses_restantes == 1 else 'meses'}"
+    )
 
-    # --- Tasa de abandono (bajas / total histórico con alguna cursada) ---
-    total_con_cursada = CarreraCursada.objects.values('alumno_id').distinct().count()
-    cant_alumnos_baja = CarreraCursada.objects.filter(
-        id_estado__id_estado=ID_INACTIVO
-    ).values('alumno_id').distinct().count()
-    tasa_abandono = (cant_alumnos_baja / total_con_cursada * 100) if total_con_cursada > 0 else 0
+    # Retención y abandono no se muestran (decisión del usuario, Sesión 51):
+    # 1.126 cursadas están como "Eliminado" y solo 2 como "Finalizado", así que
+    # los egresados viejos no se distinguen de quienes abandonaron (REP-04, REP-18).
 
     # --- Alumnos cursando más de una carrera activa a la vez ---
     cant_multi_carrera = (
@@ -90,10 +101,8 @@ def get_kpis_alumnos():
     # distingue "sin datos" de "0 años" para no mostrar un número engañoso.
     today_year = date.today().year
     try:
-        edad_promedio = Alumno.objects.filter(fecha_nacimiento__isnull=False).annotate(
-            edad=ExpressionWrapper(today_year - ExtractYear('fecha_nacimiento'), output_field=IntegerField())
-        ).aggregate(prom=Avg('edad'))['prom']
-        edad_promedio_fmt = f"{edad_promedio:.1f} años" if edad_promedio is not None else "Sin datos"
+        edad_promedio = _edades_validas(today_year).aggregate(prom=Avg('edad'))['prom']
+        edad_promedio_fmt = f"{_decimal(edad_promedio)} años" if edad_promedio is not None else "Sin datos"
     except Exception:
         edad_promedio_fmt = "Sin datos"
 
@@ -102,12 +111,72 @@ def get_kpis_alumnos():
             "alumnos_activos":     {"label": "Total alumnos activos",    "value": cant_alumnos_activos},
             "alumnos_ingresantes": {"label": f"Ingresantes {anio_actual}", "value": cant_alumnos_ingresantes},
             "alumnos_egresados":   {"label": "Total egresados",           "value": cant_alumnos_egresados},
-            "tasa_retencion":      {"label": "Tasa de retención",         "value": tasa_retencion_fmt},
-            "prom_permanencia":    {"label": "Promedio de permanencia",   "value": promedio_permanencia_fmt},
-            "tasa_abandono":       {"label": "Tasa de abandono",          "value": f"{tasa_abandono:.1f}%"},
-            "multi_carrera":       {"label": "Cursan más de una carrera", "value": cant_multi_carrera},
-            "edad_promedio":       {"label": "Edad promedio",             "value": edad_promedio_fmt},
+            "prom_permanencia":    {"label": "Permanencia promedio",      "value": promedio_permanencia_fmt},
+            "multi_carrera":       {"label": "Cursan más de una carrera", "value": cant_multi_carrera},            "edad_promedio":       {"label": "Edad promedio",             "value": edad_promedio_fmt},
         }
+    }
+
+
+# =====================================================
+#                 CAMBIOS DE CARRERA
+# =====================================================
+
+DEJADAS = (estados.INACTIVO, estados.ELIMINADO)
+
+
+def _es_posterior(nueva, dejada):
+    """La cursada `nueva` empezó después de dejar `dejada`: año de ingreso
+    mayor o, en el mismo año, inscripción desde la fecha de baja."""
+    if nueva["anio_ingreso"] > dejada["anio_ingreso"]:
+        return True
+    return bool(
+        nueva["anio_ingreso"] == dejada["anio_ingreso"]
+        and dejada["fecha_baja"] and nueva["inscripcion"]
+        and nueva["inscripcion"] >= dejada["fecha_baja"]
+    )
+
+
+def get_cambios_de_carrera():
+    """Pedido de los docentes: tasa de alumnos que cambian de carrera.
+
+    Un cambio es una cursada dejada (baja o quitada; el egreso no cuenta) y
+    otra carrera que el mismo alumno empezó después. Se cuenta un alumno una
+    vez aunque haya cambiado dos veces; los pares "de → a" se cuentan todos.
+    El año del cambio es el de ingreso a la carrera nueva.
+    """
+    por_alumno = {}
+    for c in CarreraCursada.objects.values(
+        "alumno_id", "carrera_id", "carrera__descripcion", "id_estado_id",
+        "anio_ingreso", "inscripcion", "fecha_baja",
+    ):
+        por_alumno.setdefault(c["alumno_id"], []).append(c)
+
+    alumnos_que_cambiaron = 0
+    pares = {}
+    por_anio = {}
+    for cursadas in por_alumno.values():
+        cambio = False
+        for dejada in (c for c in cursadas if c["id_estado_id"] in DEJADAS):
+            nuevas = [c for c in cursadas
+                      if c["carrera_id"] != dejada["carrera_id"] and _es_posterior(c, dejada)]
+            if not nuevas:
+                continue
+            nueva = min(nuevas, key=lambda c: (c["anio_ingreso"], c["inscripcion"] or date.min))
+            par = f'{dejada["carrera__descripcion"]} → {nueva["carrera__descripcion"]}'
+            pares[par] = pares.get(par, 0) + 1
+            por_anio[nueva["anio_ingreso"]] = por_anio.get(nueva["anio_ingreso"], 0) + 1
+            cambio = True
+        alumnos_que_cambiaron += cambio
+
+    total = len(por_alumno)
+    porcentaje = alumnos_que_cambiaron / total * 100 if total else 0
+    return {
+        "alumnos": alumnos_que_cambiaron,
+        "total_alumnos": total,
+        "porcentaje": f"{_decimal(porcentaje)} %",
+        "por_anio": por_anio,
+        "pares": [{"name": n, "value": v}
+                  for n, v in sorted(pares.items(), key=lambda p: (-p[1], p[0]))[:10]],
     }
 
 
@@ -120,10 +189,7 @@ def get_charts_alumnos():
     anio_inicio = anio_actual - 3
     years       = [str(y) for y in range(anio_inicio, anio_actual + 1)]
 
-    try:
-        id_estado_finalizado = Estado.objects.get(descripcion__iexact='Finalizado').id_estado
-    except Estado.DoesNotExist:
-        id_estado_finalizado = 4
+    id_estado_finalizado = estados.FINALIZADO
 
     # --- Ingresantes por año ---
     ingresantes_data = (
@@ -138,23 +204,26 @@ def get_charts_alumnos():
     ]
 
     # --- Egresados por año ---
+    # El año se saca en Python: ExtractYear sobre un DateTimeField con USE_TZ
+    # arma un CONVERT_TZ que devuelve NULL sin las tablas de zona horaria de
+    # MySQL (mismo bug que `__date`/`__month`), y el gráfico daba siempre 0.
+    # El join a pagos no pasa por el manager de Pago: se excluyen anulados a mano.
     egresados_data = (
         CarreraCursada.objects
         .filter(
             id_estado__id_estado=id_estado_finalizado,
             alumno__pagos__fecha_pago__isnull=False,
+            alumno__pagos__anulado=False,
         )
         .values('alumno_id')
-        .annotate(anio_finalizacion=Max(ExtractYear('alumno__pagos__fecha_pago')))
-        .filter(anio_finalizacion__gte=anio_inicio, anio_finalizacion__lte=anio_actual)
-        .values('anio_finalizacion')
-        .annotate(count=Count('alumno_id', distinct=True))
-        .order_by('anio_finalizacion')
+        .annotate(ultimo_pago=Max('alumno__pagos__fecha_pago'))
+        .order_by()
     )
-    egresados = [
-        next((item['count'] for item in egresados_data if str(item['anio_finalizacion']) == y), 0)
-        for y in years
-    ]
+    egresados_por_anio = {}
+    for item in egresados_data:
+        anio_finalizacion = str(timezone.localtime(item['ultimo_pago']).year)
+        egresados_por_anio[anio_finalizacion] = egresados_por_anio.get(anio_finalizacion, 0) + 1
+    egresados = [egresados_por_anio.get(y, 0) for y in years]
 
     # --- Distribución por carrera ---
     distribucion_carrera = (
@@ -174,25 +243,20 @@ def get_charts_alumnos():
         .annotate(value=Count('id_alumno'))
         .order_by('-value')
     )
-    por_genero = [
-        {"value": item['value'], "name": GENERO_LABELS.get(item['genero'], "Sin especificar")}
-        for item in distribucion_genero
-    ]
+    # Vacío, nulo o un código desconocido van juntos a "Sin especificar" (antes salía dos veces)
+    conteo_genero = {}
+    for item in distribucion_genero:
+        nombre = GENERO_LABELS.get(item['genero'], "Sin especificar")
+        conteo_genero[nombre] = conteo_genero.get(nombre, 0) + item['value']
+    por_genero = [{"value": v, "name": n} for n, v in sorted(conteo_genero.items(), key=lambda par: -par[1])]
 
     # --- Distribución por edad (FIX: usar today_year como entero) ---
     today_year = date.today().year
     try:
         edades = (
-            Alumno.objects
-            .filter(fecha_nacimiento__isnull=False)
-            .annotate(
-                edad=ExpressionWrapper(
-                    today_year - ExtractYear('fecha_nacimiento'),
-                    output_field=IntegerField(),
-                )
-            )
+            _edades_validas(today_year)
             .aggregate(
-                r18_22 =Count(Case(When(edad__range=(18, 22), then=1), output_field=IntegerField())),
+                r18_22 =Count(Case(When(edad__lte=22,          then=1), output_field=IntegerField())),
                 r23_27 =Count(Case(When(edad__range=(23, 27), then=1), output_field=IntegerField())),
                 r28_32 =Count(Case(When(edad__range=(28, 32), then=1), output_field=IntegerField())),
                 r33_mas=Count(Case(When(edad__gte=33,          then=1), output_field=IntegerField())),
@@ -211,37 +275,11 @@ def get_charts_alumnos():
             .order_by('-value')[:10]
         )
         por_geografia = [
-            {"value": item['value'], "name": item['ciudad__nombre']}
+            {"value": item['value'], "name": item['ciudad__nombre'] or "Sin localidad"}
             for item in distribucion_geografia
         ]
     except Exception:
         por_geografia = []
-
-    # --- Retención por cohorte (de los que ingresaron en año X, % que sigue activo hoy) ---
-    cohortes = (
-        CarreraCursada.objects
-        .filter(anio_ingreso__gte=anio_inicio, anio_ingreso__lte=anio_actual)
-        .values('anio_ingreso', 'alumno_id')
-        .distinct()
-    )
-    cohorte_por_anio = {y: set() for y in years}
-    for fila in cohortes:
-        y = str(fila['anio_ingreso'])
-        if y in cohorte_por_anio:
-            cohorte_por_anio[y].add(fila['alumno_id'])
-
-    ids_activos_hoy = set(
-        CarreraCursada.objects.filter(id_estado__id_estado=ID_ACTIVO)
-        .values_list('alumno_id', flat=True)
-    )
-    retencion_cohorte = []
-    for y in years:
-        cohorte = cohorte_por_anio[y]
-        if not cohorte:
-            retencion_cohorte.append(0)
-            continue
-        activos = len(cohorte & ids_activos_hoy)
-        retencion_cohorte.append(round(activos / len(cohorte) * 100, 1))
 
     return {
         "charts_data": {
@@ -252,6 +290,9 @@ def get_charts_alumnos():
             "por_genero":         por_genero,
             "por_edad":           por_edad,
             "por_geografia":      por_geografia,
-            "retencion_cohorte":  retencion_cohorte,
+            # Cuántos alumnos tienen el dato cargado (REP-15: casi ninguno)
+            "con_edad":           sum(por_edad),
+            "con_genero":         sum(i["value"] for i in por_genero if i["name"] != "Sin especificar"),
+            "total_alumnos":      Alumno.objects.count(),
         }
     }

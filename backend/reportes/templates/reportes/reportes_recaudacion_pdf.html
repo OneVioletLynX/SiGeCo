@@ -1,5 +1,5 @@
 {% load static %}
-{% load humanize %}
+{% load humanize formato %}
 <!DOCTYPE html>
 <html>
 
@@ -99,7 +99,7 @@
     <table class="kpi-table">
         <tr>
             <td>Total recaudado</td>
-            <td>${{ kpis.total_recaudado|floatformat:2|intcomma }}</td>
+            <td>{{ kpis.total_recaudado|importe }}</td>
         </tr>
         <tr>
             <td>Cantidad de pagos</td>
@@ -107,7 +107,7 @@
         </tr>
         <tr>
             <td>Ticket promedio</td>
-            <td>${{ kpis.ticket_promedio|floatformat:2|intcomma }}</td>
+            <td>{{ kpis.ticket_promedio|importe }}</td>
         </tr>
     </table>
 
@@ -127,7 +127,7 @@
             <tr>
                 <td>{{ fila.metodo }}</td>
                 <td class="num">{{ fila.cantidad }}</td>
-                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+                <td class="num">{{ fila.monto|importe }}</td>
                 <td class="num">{{ fila.pct }}%</td>
             </tr>
             {% endfor %}
@@ -150,7 +150,7 @@
             {% for fila in por_carrera %}
             <tr>
                 <td>{{ fila.carrera }}</td>
-                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+                <td class="num">{{ fila.monto|importe }}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -172,7 +172,7 @@
             {% for fila in por_concepto %}
             <tr>
                 <td>{{ fila.concepto }}</td>
-                <td class="num">${{ fila.monto|floatformat:2|intcomma }}</td>
+                <td class="num">{{ fila.monto|importe }}</td>
             </tr>
             {% endfor %}
         </tbody>

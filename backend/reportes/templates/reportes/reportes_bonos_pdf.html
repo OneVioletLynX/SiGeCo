@@ -1,5 +1,5 @@
 {% load static %}
-{% load humanize %}
+{% load humanize formato %}
 <!DOCTYPE html>
 <html>
 
@@ -102,23 +102,23 @@
             </thead>
             <tbody>
                 <tr>
-                    <td>Bonos cobrados</td>
+                    <td>Cuotas</td>
                     <td class="num">{{ data.bonos_cobrados }}</td>
-                    <td class="num">${{ data.monto_bonos_total|default:0.00|floatformat:2|intcomma }}</td>
+                    <td class="num">{{ data.monto_bonos_total|importe }}</td>
                 </tr>
                 <tr>
-                    <td>Vencidos/recargos</td>
+                    <td>Recargos</td>
                     <td class="num">—</td>
-                    <td class="num">${{ data.vencidos|default:0.00|floatformat:2|intcomma }}</td>
+                    <td class="num">{{ data.vencidos|importe }}</td>
                 </tr>
                 <tr>
                     <td>Inscripciones</td>
                     <td class="num">{% if data.inscripciones > 0 %}1{% else %}0{% endif %}</td>
-                    <td class="num">${{ data.inscripciones|default:0.00|floatformat:2|intcomma }}</td>
+                    <td class="num">{{ data.inscripciones|importe }}</td>
                 </tr>
                 <tr class="total-row">
                     <td colspan="2">Total cobrado</td>
-                    <td class="num">${{ data.total_cobrado|default:0.00|floatformat:2|intcomma }}</td>
+                    <td class="num">{{ data.total_cobrado|importe }}</td>
                 </tr>
             </tbody>
         </table>
@@ -127,12 +127,12 @@
     {% endfor %}
 
     <div class="gran-total">
-        <span class="gran-total-label">Total general de bonos cobrados:</span>
+        <span class="gran-total-label">Total de cuotas cobradas:</span>
         <span>{{ total_general_bonos }}</span>
     </div>
     <div class="gran-total">
-        <span class="gran-total-label">Recaudación total del período (bonos + inscripciones):</span>
-        <span>${{ total_general_cobrado|default:0.00|floatformat:2|intcomma }}</span>
+        <span class="gran-total-label">Total cobrado en el período (cuotas, recargos e inscripciones):</span>
+        <span>{{ total_general_cobrado|importe }}</span>
     </div>
 
     <div class="footer-fixed">

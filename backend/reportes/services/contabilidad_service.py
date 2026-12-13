@@ -2,69 +2,22 @@ from reportes.repositories.contabilidad_repo import get_kpis_cont, get_charts_co
 
 
 def get_contabilidad_data(fecha_desde=None, fecha_hasta=None, carrera_id=None):
-    data_kpis = get_kpis_cont()
-    kpis = data_kpis["kpis"]
-    data_charts = get_charts_cont(fecha_desde, fecha_hasta, carrera_id)
-    kpis["proyeccion_ingresos"] = data_charts["proyeccion_ingresos"]
+    """Datos de la pestaña Contabilidad. Los gráficos los arma el navegador
+    (estadisticas.js) con el mismo estilo para todos."""
+    kpis = get_kpis_cont()["kpis"]
+    datos = get_charts_cont(fecha_desde, fecha_hasta, carrera_id)
+    kpis["proyeccion_ingresos"] = datos["proyeccion_ingresos"]
+    kpis["cuotas_restantes_ciclo"] = datos["cuotas_restantes_ciclo"]
 
-    data = {
+    return {
         "kpis": kpis,
-        "top_morosos": data_charts["top_morosos"],
+        "top_morosos": datos["top_morosos"],
         "carreras_filtro": get_lista_carreras(),
-        "charts": {
-            # --- Ingresos Mensuales ---
-            "chartIngresos": {
-                "title": {"text": "Ingresos Mensuales", "textStyle": {"color": "#053D4E"},"top": "10px", "left": "center"},
-                "grid": {"top": "60px", "bottom": "30px", "left": "80px", "right": "20px"},
-                "xAxis": {"data": data_charts["meses_ingresos"]},
-                "yAxis": {"type": "value"},
-                "series": [{"data": data_charts["ingresos_mensuales"], "type": "bar"}]
-            },
-            # --- Distribución de medios de pago ---
-            "chartMediosPago": {
-                "title": {"text": "Distribución de medios de pago", "textStyle": {"color": "#053D4E", "fontSize": 14},"top": "10px", "left": "center"},
-                "grid": {"top": "60px", "bottom": "30px", "left": "20px", "right": "20px"},
-                "tooltip": {"trigger": "item"},
-                "legend": {
-                    "orient": 'vertical',
-                    "left": 'left',
-                    "bottom": "10px",
-                    "data": [item['name'] for item in data_charts["medios_pago"]]
-                },
-                "series": [{
-                    "type": "pie",
-                    "radius": "50%",
-                    "data": data_charts["medios_pago"]
-                }]
-            },
-            # --- Deuda promedio por alumno ---
-            "chartDeudaPromedio": {
-                "title": {"text": "Deuda promedio por alumno", "textStyle": {"color": "#053D4E", "fontSize": 16},"top": "10px", "left": "center"},
-                "grid": {"top": 60, "right": 10, "bottom": 140, "left": 80}, 
-                "xAxis": {
-                    "type": "category", 
-                    "data": data_charts["carreras"], 
-                    "axisLabel": {
-                        "rotate": 45,
-                        "interval": 0,
-                        "overflow": "breakAll",
-                        "fontSize": 8
-                    }
-                },
-                "yAxis": {"type": "value"},
-                "series": [{"data": data_charts["deuda_promedio"], "type": "bar"}] 
-            },
-            # --- Demora promedio en pagos (días) ---
-            "chartDemoraPagos": {
-                "title": {
-                    "text": "Demora promedio en pagos (días)", "top": "10px", "left": "center", 
-                    "textStyle": {"color": "#053D4E", "fontSize": 14}
-                },
-                "grid": {"top": "60px", "bottom": "30px", "left": "60px", "right": "20px"},
-                "xAxis": {"type": "category", "data": data_charts["meses_demora"]},
-                "yAxis": {"type": "value"},
-                "series": [{"data": data_charts["demora_mensual"], "type": "line", "smooth": True, "bottom": "10px"}]
-            }
-        }
+        "periodo": datos["periodo"],
+        "series": {
+            "ingresos": {"meses": datos["meses_ingresos"], "valores": datos["ingresos_mensuales"]},
+            "medios_pago": datos["medios_pago"],
+            "deuda_promedio": {"carreras": datos["carreras"], "valores": datos["deuda_promedio"]},
+            "demora": {"meses": datos["meses_demora"], "valores": datos["demora_mensual"]},
+        },
     }
-    return data

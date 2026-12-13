@@ -73,25 +73,25 @@
     <table class="report-table">
         <thead>
             <tr>
-                <th>Legajo</th>
-                <th>Apellido y Nombre</th>
-                <th>Documento</th>
-                <th>Teléfono</th>
-                <th>Dirección</th>
-                <th>Carrera</th>
-                <th>Estado</th>
+                <th style="width: 9%">Legajo</th>
+                <th style="width: 22%">Apellido y nombre</th>
+                <th style="width: 10%">DNI</th>
+                <th style="width: 12%">Teléfono</th>
+                <th style="width: 17%">Dirección</th>
+                <th style="width: 20%">Carrera</th>
+                <th style="width: 10%">Estado</th>
             </tr>
         </thead>
         <tbody>
             {% for alumno in data_alumnos %}
             <tr>
-                <td>{{ alumno.legajo }}</td>
+                <td>{{ alumno.legajo|default:"—" }}</td>
                 <td>{{ alumno.apellido }}, {{ alumno.nombre }}</td>
-                <td>{{ alumno.dni }}</td>
-                <td>{{ alumno.telefono }}</td>
-                <td>{{ alumno.direccion }}</td>
-                <td>{{ alumno.carrera }}</td>
-                <td>{{ alumno.estado }}</td>
+                <td>{{ alumno.dni|default:"—" }}</td>
+                <td>{{ alumno.telefono|default:"—" }}</td>
+                <td>{{ alumno.direccion|default:"—" }}</td>
+                <td>{{ alumno.carrera|default:"—" }}</td>
+                <td>{{ alumno.estado|default:"—" }}</td>
             </tr>
             {% endfor %}
         </tbody>

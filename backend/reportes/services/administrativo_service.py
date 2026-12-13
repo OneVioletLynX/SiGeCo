@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Count
 from django.utils import timezone
@@ -18,27 +18,20 @@ MESES_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
             'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
 
-def _ultimos_seis_meses():
-    hoy = date.today()
+def _ultimos_seis_meses(hoy):
     meses = []
     for i in range(5, -1, -1):
-        mes  = hoy.month - i
-        anio = hoy.year
+        mes, anio = hoy.month - i, hoy.year
         while mes <= 0:
-            mes  += 12
+            mes += 12
             anio -= 1
         meses.append((anio, mes))
     return meses
 
 
 def _rango_del_mes(anio, mes):
-    """
-    Devuelve (inicio, fin_exclusivo) como datetimes aware en la zona local, para
-    filtrar `fecha__gte`/`fecha__lt` en vez de `fecha__date__...`. La lookup `__date`
-    con USE_TZ=True depende de las tablas de zona horaria de MySQL
-    (mysql_tzinfo_to_sql), que no están cargadas en este entorno y hacen que
-    `__date` no matchee nada (mismo bug ya encontrado y corregido en mensajes/).
-    """
+    """(inicio, fin_exclusivo) aware en la zona local: no se usa `__date`/`__month`
+    porque dependen de las tablas de zona horaria de MySQL (REP-06)."""
     _, ultimo_dia = monthrange(anio, mes)
     inicio = timezone.make_aware(datetime(anio, mes, 1))
     fin = timezone.make_aware(datetime(anio, mes, ultimo_dia)) + timedelta(days=1)
@@ -46,85 +39,46 @@ def _rango_del_mes(anio, mes):
 
 
 def get_admin_data():
-    hoy = date.today()
+    hoy = timezone.localdate()
+    meses = _ultimos_seis_meses(hoy)
     inicio_mes, fin_mes = _rango_del_mes(hoy.year, hoy.month)
-
     qs_mes = RegistroAuditoria.objects.filter(fecha__gte=inicio_mes, fecha__lt=fin_mes)
 
-    altas          = qs_mes.filter(accion='ALTA').count()
-    modificaciones = qs_mes.filter(accion='MODIFICACION').count()
-    bajas          = qs_mes.filter(accion='BAJA').count()
-    cobros         = qs_mes.filter(accion='COBRO').count()
+    por_accion = dict(qs_mes.values('accion').annotate(n=Count('id')).values_list('accion', 'n'))
 
-    # Chart: actividad mensual (últimos 6 meses), una serie por acción
-    labels          = []
-    data_altas      = []
-    data_mods       = []
-    data_bajas      = []
-    for anio, mes in _ultimos_seis_meses():
-        inicio, fin = _rango_del_mes(anio, mes)
-        qs = RegistroAuditoria.objects.filter(fecha__gte=inicio, fecha__lt=fin)
-        labels.append(MESES_ES[mes - 1])
-        data_altas.append(qs.filter(accion='ALTA').count())
-        data_mods.append(qs.filter(accion='MODIFICACION').count())
-        data_bajas.append(qs.filter(accion='BAJA').count())
+    # Actividad de los últimos 6 meses: una consulta, se agrupa por mes local
+    indice = {am: i for i, am in enumerate(meses)}
+    series = {'ALTA': [0] * 6, 'MODIFICACION': [0] * 6, 'BAJA': [0] * 6}
+    desde, _ = _rango_del_mes(*meses[0])
+    for fecha, accion in RegistroAuditoria.objects.filter(
+            fecha__gte=desde, fecha__lt=fin_mes, accion__in=series.keys()).values_list('fecha', 'accion'):
+        local = timezone.localtime(fecha) if timezone.is_aware(fecha) else fecha
+        i = indice.get((local.year, local.month))
+        if i is not None:
+            series[accion][i] += 1
 
-    # Desglose por usuario (top 5 del mes actual, por cantidad de acciones)
-    por_usuario = list(
-        qs_mes.values('usuario_nombre')
-        .annotate(total=Count('id'))
-        .order_by('-total')[:5]
-    )
-    data_usuarios = [
+    por_usuario = [
         {"value": fila['total'], "name": fila['usuario_nombre'] or "Sistema"}
-        for fila in por_usuario
+        for fila in qs_mes.values('usuario_nombre').annotate(total=Count('id')).order_by('-total')[:5]
     ]
-
-    # Desglose por entidad (mes actual)
-    por_entidad = list(
-        qs_mes.values('entidad')
-        .annotate(total=Count('id'))
-        .order_by('-total')
-    )
-    data_entidades = [
+    por_entidad = [
         {"value": fila['total'], "name": ENTIDAD_LABELS.get(fila['entidad'], fila['entidad'])}
-        for fila in por_entidad
+        for fila in qs_mes.values('entidad').annotate(total=Count('id')).order_by('-total')
     ]
 
     return {
         "kpis": {
-            "altas":          altas,
-            "modificaciones": modificaciones,
-            "bajas":          bajas,
-            "cobros":         cobros,
+            "altas":          por_accion.get('ALTA', 0),
+            "modificaciones": por_accion.get('MODIFICACION', 0),
+            "bajas":          por_accion.get('BAJA', 0),
+            "cobros":         por_accion.get('COBRO', 0),
         },
-        "charts": {
-            "chartAltasMensuales": {
-                "title": {
-                    "text":      "Actividad mensual",
-                    "textStyle": {"color": "#053D4E"},
-                    "top":       "10px",
-                    "left":      "center",
-                },
-                "legend": {"data": ["Altas", "Modificaciones", "Bajas"], "textStyle": {"color": "#053D4E"}, "bottom": "10px"},
-                "grid":   {"top": "60px", "bottom": "60px", "left": "40px", "right": "20px"},
-                "xAxis":  {"type": "category", "data": labels},
-                "yAxis":  {"type": "value", "minInterval": 1},
-                "series": [
-                    {"name": "Altas",          "data": data_altas, "type": "bar", "itemStyle": {"color": "#16a34a"}},
-                    {"name": "Modificaciones", "data": data_mods,  "type": "bar", "itemStyle": {"color": "#d97706"}},
-                    {"name": "Bajas",          "data": data_bajas, "type": "bar", "itemStyle": {"color": "#dc2626"}},
-                ],
-            },
-            "chartActividadPorUsuario": {
-                "title": {"text": "Actividad por usuario (este mes)", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
-                "tooltip": {"trigger": "item"},
-                "series": [{"type": "pie", "radius": "50%", "data": data_usuarios}],
-            },
-            "chartActividadPorEntidad": {
-                "title": {"text": "Actividad por entidad (este mes)", "textStyle": {"color": "#053D4E"}, "top": "10px", "left": "center"},
-                "tooltip": {"trigger": "item"},
-                "series": [{"type": "pie", "radius": "50%", "data": data_entidades}],
-            },
+        "series": {
+            "meses": [MESES_ES[m - 1] for _, m in meses],
+            "altas": series['ALTA'],
+            "modificaciones": series['MODIFICACION'],
+            "bajas": series['BAJA'],
+            "por_usuario": por_usuario,
+            "por_entidad": por_entidad,
         },
     }

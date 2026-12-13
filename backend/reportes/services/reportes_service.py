@@ -1,59 +1,51 @@
-from alumnos.models import Alumno
-from carreras.models import CarreraCursada, Carrera, Estado
 from django.db.models import Q
 
-def alumnos_filter_data(filters=None):
-    if filters is None:
-        filters = {}
-        
-    estado_ids = filters.get('estado')
-    carrera_id = filters.get('carrera')
-    search = filters.get('search')
+from carreras.models import CarreraCursada
 
+
+def alumnos_filter_data(filters=None):
+    """
+    Listado de Alumnos: una fila por alumno y carrera (cursada) que cumple los
+    filtros. La tabla de la pantalla, el PDF y el Excel salen de acá (ERR-023:
+    antes la tabla usaba /api/alumnos/ y el PDF otra consulta, y no coincidían;
+    además el filtro por estado y el de carrera se aplicaban a cursadas
+    distintas del mismo alumno).
+    """
+    filters = filters or {}
+    estado_ids = filters.get('estado') or []
     if isinstance(estado_ids, str):
         estado_ids = [estado_ids]
-    elif estado_ids is None:
-        estado_ids = []
+    carrera_id = filters.get('carrera')
+    search = (filters.get('search') or '').strip()
 
-    alumnos_query = Alumno.objects.all()
+    cursadas = CarreraCursada.objects.select_related('alumno', 'carrera', 'id_estado')
     if estado_ids:
-        alumnos_query = alumnos_query.filter(
-            carreras_cursadas__id_estado__id_estado__in=estado_ids
-        )
-
-    # 🔹 Filtro por Carrera
+        cursadas = cursadas.filter(id_estado_id__in=estado_ids)
     if carrera_id and carrera_id != "all":
-        alumnos_query = alumnos_query.filter(
-            carreras_cursadas__carrera__id_carrera=carrera_id
-        )
-
-    # 🔹 Búsqueda por nombre/apellido/DNI (mismo criterio que /api/alumnos/)
+        cursadas = cursadas.filter(carrera_id=carrera_id)
     if search:
-        alumnos_query = alumnos_query.filter(
-            Q(nombre__icontains=search) | Q(apellido__icontains=search) | Q(dni__icontains=search)
+        cursadas = cursadas.filter(
+            Q(alumno__nombre__icontains=search) | Q(alumno__apellido__icontains=search) | Q(alumno__dni__icontains=search)
         )
-    alumnos_data = alumnos_query.select_related().values(
-        'legajo', 'apellido', 'nombre', 'dni', 'direccion', 'numero', 'prefijo', 'telefono', 'email',
-        'carreras_cursadas__carrera__id_carrera',
-        'carreras_cursadas__carrera__descripcion',
-        'carreras_cursadas__id_estado__id_estado',
-        'carreras_cursadas__id_estado__descripcion'
-    ).distinct()
 
-    report_list = []
-    for data in alumnos_data:
-        report_list.append({
-            'legajo': data['legajo'],
-            'apellido': data['apellido'],
-            'nombre': data['nombre'],
-            'dni': data['dni'],
-            'direccion': f"{data['direccion']} {data['numero']}",
-            'telefono': f"{data['prefijo']}-{data['telefono']}",
-            'email': data['email'],
-            'carrera_id': data['carreras_cursadas__carrera__id_carrera'],
-            'carrera': data['carreras_cursadas__carrera__descripcion'],
-            'estado_id': data['carreras_cursadas__id_estado__id_estado'],
-            'estado': data['carreras_cursadas__id_estado__descripcion'],
+    filas = []
+    for c in cursadas.order_by('alumno__apellido', 'alumno__nombre', 'carrera__descripcion'):
+        a = c.alumno
+        direccion = " ".join(str(p) for p in (a.direccion, a.numero) if p)
+        telefono = f"({a.prefijo}) {a.telefono}" if a.prefijo and a.telefono else (a.telefono or "")
+        filas.append({
+            'id_alumno': a.id_alumno,
+            'legajo': a.legajo or '',
+            'apellido': a.apellido or '',
+            'nombre': a.nombre or '',
+            'dni': a.dni or '',
+            'direccion': direccion,
+            'telefono': telefono,
+            'email': a.email or '',
+            'carrera_id': c.carrera_id,
+            'carrera': c.carrera.descripcion if c.carrera else '',
+            'estado_id': c.id_estado_id,
+            'estado': c.id_estado.descripcion if c.id_estado else '',
+            'anio_ingreso': c.anio_ingreso,
         })
-        
-    return report_list
+    return filas
