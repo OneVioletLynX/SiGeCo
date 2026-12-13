@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estado de cuenta</title>
+<style>
+  @page { size: A4; margin: 1.6cm 1.5cm 1.8cm; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #374151; }
+  h1 { font-size: 16pt; color: #053D4E; margin: 0; }
+  h2 { font-size: 11pt; color: #053D4E; margin: 14pt 0 4pt; }
+  .instituto { font-size: 10pt; color: #6b7280; margin: 0 0 2pt; }
+  .datos { width: 100%; margin-top: 8pt; border-top: 1pt solid #053D4E; }
+  .datos td { padding: 5pt 0 0; border: none; }
+  .etiqueta { font-size: 7.5pt; color: #6b7280; text-transform: uppercase; }
+  table.grilla { width: 100%; border-collapse: collapse; }
+  table.grilla th { font-size: 7.5pt; color: #6b7280; text-transform: uppercase; text-align: left;
+                    background-color: #f3f4f6; padding: 4pt 5pt; border-bottom: 0.5pt solid #d1d5db; }
+  table.grilla td { padding: 3.5pt 5pt; border-bottom: 0.5pt solid #e5e7eb; }
+  .num, table.grilla th.num { text-align: right; }
+  .adeuda td { color: #b91c1c; }
+  .total td { font-weight: bold; color: #053D4E; border-top: 0.75pt solid #053D4E; border-bottom: none; }
+  .resumen { margin-top: 14pt; padding: 7pt 9pt; border: 0.75pt solid #053D4E; font-size: 11pt; color: #053D4E; }
+  .nota { margin-top: 10pt; font-size: 8pt; color: #6b7280; }
+</style>
+</head>
+<body>
+
+{% if logo %}<img src="{{ logo }}" style="height: 36pt;" alt=""><br>{% endif %}
+{% if instituto %}<p class="instituto">{{ instituto }}</p>{% endif %}
+<h1>Estado de cuenta</h1>
+
+<table class="datos">
+  <tr>
+    <td width="50%"><span class="etiqueta">Alumno</span><br>{{ alumno.apellido }}, {{ alumno.nombre }}</td>
+    <td width="25%"><span class="etiqueta">DNI</span><br>{{ alumno.dni|default:"—" }}</td>
+    <td width="25%"><span class="etiqueta">Emitido</span><br>{{ emitido }}</td>
+  </tr>
+</table>
+
+<div class="resumen">
+  {% if al_dia %}El alumno está al día: no tiene cuotas adeudadas.{% else %}Total adeudado: <b>{{ total_adeudado }}</b>{% endif %}
+  {% if saldo_a_favor %}<br>Saldo a favor (se descuenta en el próximo cobro): <b>{{ saldo_a_favor }}</b>{% endif %}
+</div>
+
+{% for carrera in carreras %}
+<h2>{{ carrera.nombre }} — ingreso {{ carrera.anio_ingreso }} ({{ carrera.estado }})</h2>
+{% if carrera.cuotas %}
+<table class="grilla" repeat="1">
+  <thead>
+    <tr>
+      <th width="26%">Cuota</th>
+      <th width="16%">Vencimiento</th>
+      <th width="13%">Estado</th>
+      <th width="15%" class="num">Importe</th>
+      <th width="15%" class="num">Pagado</th>
+      <th width="15%" class="num">Saldo</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in carrera.cuotas %}
+    <tr{% if c.adeuda %} class="adeuda"{% endif %}>
+      <td>{{ c.cuota }}</td>
+      <td>{{ c.vencimiento }}</td>
+      <td>{{ c.estado }}</td>
+      <td class="num">{{ c.importe }}</td>
+      <td class="num">{{ c.pagado }}</td>
+      <td class="num">{{ c.saldo }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total">
+      <td colspan="5">Adeudado en {{ carrera.nombre }}</td>
+      <td class="num">{% if carrera.al_dia %}—{% else %}{{ carrera.adeudado }}{% endif %}</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<p>Sin cuotas generadas.</p>
+{% endif %}
+{% empty %}
+<p>El alumno no tiene carreras cargadas.</p>
+{% endfor %}
+
+<h2>Pagos registrados</h2>
+{% if pagos %}
+<table class="grilla" repeat="1">
+  <thead>
+    <tr>
+      <th width="20%">Fecha</th>
+      <th width="20%">Recibo</th>
+      <th width="40%">Método</th>
+      <th width="20%" class="num">Importe</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in pagos %}
+    <tr>
+      <td>{{ p.fecha }}</td>
+      <td>{{ p.recibo }}</td>
+      <td>{{ p.metodo }}</td>
+      <td class="num">{{ p.importe }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total">
+      <td colspan="3">Total pagado</td>
+      <td class="num">{{ total_pagado }}</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<p>No tiene pagos registrados.</p>
+{% endif %}
+
+<p class="nota">Los pagos anulados no figuran. Las cuotas vencen el día {{ dia_vencimiento }} de cada mes (si cae sábado o domingo, el lunes siguiente); la inscripción no tiene vencimiento.</p>
+
+</body>
+</html>

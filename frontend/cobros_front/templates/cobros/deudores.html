@@ -1,0 +1,67 @@
+{% extends "shared/base.html" %}
+{% load static %}
+{% block title %}Deudores{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=4">
+{% endblock %}
+
+{% block content %}
+<div class="cobros-page">
+
+  <header class="page-header">
+    <div>
+      <h1>Deudores</h1>
+      <p class="contexto">Alumnos con cuotas adeudadas, con el contacto para avisarles.</p>
+    </div>
+    <div class="acciones">
+      <a href="{% url 'mensajes_front:mensajes' %}?nuevo=deudores" class="btn btn-secondary" id="btnAvisar">
+        <span class="material-icons">mail</span> Avisar a los deudores
+      </a>
+      <button type="button" id="btnExportar" class="btn btn-secondary">
+        <span class="material-icons">download</span> Exportar
+      </button>
+    </div>
+  </header>
+
+  {% include "cobros/_nav.html" with activa="deudores" %}
+
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
+        <label for="buscador">Buscar</label>
+        <input type="search" id="buscador" class="form-control" placeholder="Apellido, nombre o DNI">
+      </div>
+      <div class="field">
+        <label for="filtroCarrera">Carrera</label>
+        <select id="filtroCarrera" class="form-control"><option value="">Todas</option></select>
+      </div>
+      <label class="check"><input type="checkbox" id="soloVencidas"> Solo con cuotas vencidas</label>
+      <label class="check" title="Cuotas del año fijado en Configuración o anteriores: se pueden cobrar, pero no cuentan en los indicadores"><input type="checkbox" id="incluirHistorica"> Incluir deuda histórica</label>
+      <button type="button" id="btnLimpiar" class="btn btn-ghost filtros-fin">Limpiar</button>
+    </div>
+
+    <div class="cobros-resumen" id="resumen"></div>
+
+    <table id="tablaDeudores" data-orden="manual">
+      <thead>
+        <tr>
+          <th data-sort="alumno">Alumno</th>
+          <th>Carrera</th>
+          <th data-sort="cuotas" class="num">Cuotas</th>
+          <th>Debe desde</th>
+          <th>Contacto</th>
+          <th data-sort="deuda" class="num">Deuda</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div id="paginador"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'shared/js/cobros_deudores.js' %}?v=3"></script>
+{% endblock %}

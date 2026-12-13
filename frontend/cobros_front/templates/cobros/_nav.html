@@ -1,0 +1,7 @@
+{# Pestañas del módulo Cobros. `activa`: listado | nuevo | deudores | caja #}
+<nav class="tabs-pill cobros-nav no-imprimir" aria-label="Secciones de Cobros">
+  <a href="{% url 'cobros_front:listado_cobros' %}" class="{% if activa == 'listado' %}active{% endif %}">Listado</a>
+  <a href="{% url 'cobros_front:cobros' %}" class="{% if activa == 'nuevo' %}active{% endif %}">Nuevo cobro</a>
+  <a href="{% url 'cobros_front:deudores' %}" class="{% if activa == 'deudores' %}active{% endif %}">Deudores</a>
+  <a href="{% url 'cobros_front:caja' %}" class="{% if activa == 'caja' %}active{% endif %}">Caja del día</a>
+</nav>

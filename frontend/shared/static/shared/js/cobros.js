@@ -1,18 +1,14 @@
-// --- "Nuevo Cobro" — buscador/switcher, stats de hoy, últimos cobros,
-// deudores, tabs de año, selección de cuotas en orden y modales de pago y
-// anulación.
+// "Nuevo cobro": buscador de alumno, indicadores del día, últimos cobros,
+// cuenta del alumno por año, selección de cuotas en orden y modales de pago
+// y anulación.
 //
-// Desde 2026-09-29 (ver sigeco.md, tanda Cobros + Carreras) toda la regla de
-// cobro vive en el backend (ctacte/services.py): qué cuotas se pueden pagar,
-// cuánto valen, recargos y reparto de pagos parciales. Este archivo solo
-// muestra, arma la selección y pide la cotización (/ctacte/cotizar-pago/)
-// antes de registrar. Antes los importes los decidía el navegador.
+// Toda la regla de cobro vive en el servidor (ctacte/services.py): qué
+// cuotas se pueden pagar, cuánto valen, recargos y reparto de pagos
+// parciales. Este archivo solo muestra, arma la selección y pide la
+// cotización (/ctacte/cotizar-pago/) antes de registrar.
 (function () {
-  const metaApi = document.querySelector('meta[name="api-base"]');
   const API_BASE =
-    (window.API_BASE && String(window.API_BASE).trim()) ||
-    (metaApi ? metaApi.content.trim() : "") ||
-    "http://127.0.0.1:8000";
+    window.API_BASE;
 
   function getCookie(name) {
     const v = document.cookie.split('; ').find(row => row.startsWith(name + '='));
@@ -31,35 +27,40 @@
     let anioActivo = null;
 
     const $ = id => document.getElementById(id);
-    const alumnoSwitcher   = $("alumnoSwitcher");
-    const alumnoDropdown   = $("alumnoDropdown");
+    const esc = escHtml;
+    const bloqueBuscar     = $("bloqueBuscar");
+    const bloqueAlumno     = $("bloqueAlumno");
     const buscadorAlumno   = $("buscadorAlumno");
     const alumnoResultados = $("alumnoResultados");
-    const alumnoAvatar     = $("alumnoAvatar");
     const alumnoNombre     = $("alumnoNombre");
-    const alumnoCarrera    = $("alumnoCarrera");
+    const alumnoDatos      = $("alumnoDatos");
     const btnCerrarAlumno  = $("btnCerrarAlumno");
-    const carreraChipsWrap = $("carreraChips");
+    const btnEstadoCuenta  = $("btnEstadoCuenta");
+    const carreraTabs      = $("carreraTabs");
     const vistaInicio      = $("vistaInicio");
     const vistaAlumno      = $("vistaAlumno");
-    const toolbar          = $("toolbar");
-    const cardHeaderTitulo = $("cardHeaderTitulo");
-    const btnSeleccionarAdeudadas = $("btnSeleccionarAdeudadas");
     const yearTabsWrap     = $("yearTabs");
-    const pendienteBadge   = $("pendienteBadge");
+    const resumenDeuda     = $("resumenDeuda");
     const cuotasRows       = $("cuotasRows");
     const btnPagar         = $("btnPagar");
+    const btnPagarTexto    = $("btnPagarTexto");
     const btnImprimir      = $("btnImprimir");
+    const btnEnviar        = $("btnEnviar");
     const btnAnular        = $("btnAnular");
+    const menuEnviar       = $("menuEnviar");
     const modalPago        = $("modalPago");
     const cobroForm        = $("cobroForm");
     const metodoSelect     = $("metodoPago");
     const fechaPagoInput   = $("fechaPago");
+    const fechaHelper      = $("fechaHelper");
     const campoNro         = $("campoNroComprobante");
     const labelNro         = $("labelNroComprobante");
     const nroInput         = $("nroComprobante");
+    const nroHelper        = $("nroHelper");
     const recargoCheck     = $("recargo");
+    const recargoEstado    = $("recargoEstado");
     const recargoHelper    = $("recargoHelper");
+    const usarSaldoCheck   = $("usarSaldo");
     const importeInput     = $("importeTotal");
     const importeHelper    = $("importeHelper");
     const campoObservacion = $("campoObservacion");
@@ -72,196 +73,127 @@
     // ===========================
     // UTILIDADES
     // ===========================
-    const AVATAR_COLORS = [
-      "#4f46e5","#0891b2","#059669","#d97706","#dc2626",
-      "#7c3aed","#db2777","#0284c7","#16a34a","#ca8a04"
-    ];
-    function avatarColor(name) {
-      let h = 0;
-      for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
-      return AVATAR_COLORS[h % AVATAR_COLORS.length];
-    }
-    function getInitials(nombre, apellido) {
-      const n = (nombre || "").trim(), a = (apellido || "").trim();
-      return ((a[0] || "") + (n[0] || "")).toUpperCase() || "?";
-    }
-    function metodoClase(desc) {
-      const d = (desc || "").toLowerCase();
-      if (d.includes("efectivo")) return "efectivo";
-      if (d.includes("transferencia")) return "transferencia";
-      if (d.includes("cheque")) return "cheque";
-      return "otro";
-    }
-    function fmtARS(n) {
-      return "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-    }
-    function esc(t) {
-      const d = document.createElement("div");
-      d.textContent = t ?? "";
-      return d.innerHTML;
-    }
-    function hoyISO() {
-      const d = new Date();
-      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-      return d.toISOString().slice(0, 10);
-    }
+    const AYUDA_IMPORTE = "Si cobrás menos del total, las cuotas se cubren de la más vieja a la más nueva y la última queda con saldo. Si cobrás de más, la diferencia queda a favor del alumno.";
+
     async function leerJSON(resp) {
       try { return await resp.json(); } catch { return {}; }
     }
+    function plural(n, uno, varios) { return `${n} ${n === 1 ? uno : varios}`; }
+    function recibo(n) { return n ? String(n).padStart(8, "0") : ""; }
+
+    // "1.500,50" / "1500,5" / "1500.50" → 1500.5
+    function leerImporte(texto) {
+      let t = String(texto || "").replace(/[$\s]/g, "");
+      if (!t) return NaN;
+      if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+      else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+      return /^\d+(\.\d+)?$/.test(t) ? Math.round(parseFloat(t) * 100) / 100 : NaN;
+    }
+    function escribirImporte(n) {
+      return Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function mostrarError(el, msg) {
+      el.textContent = msg || "";
+      el.hidden = !msg;
+    }
+    function abrirModal(modal) { modal.style.display = "flex"; }
+    function cerrarModal(modal) { modal.style.display = "none"; }
+    document.querySelectorAll("[data-cerrar]").forEach(btn => {
+      btn.addEventListener("click", () => cerrarModal($(btn.dataset.cerrar)));
+    });
+    [modalPago, modalAnular].forEach(modal => {
+      modal.addEventListener("mousedown", e => { if (e.target === modal) cerrarModal(modal); });
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      if (!$("confirmModal").classList.contains("hidden")) return;    // lo maneja showConfirm
+      [modalAnular, modalPago].forEach(m => { if (m.style.display === "flex") cerrarModal(m); });
+      cerrarResultados();
+      menuEnviar.classList.add("hidden");
+    });
 
     // ===========================
-    // STATS DE HOY
+    // INDICADORES DEL DÍA
     // ===========================
     async function cargarStatsHoy() {
       const resp = await authFetch(`${API_BASE}/ctacte/resumen-hoy/`);
       if (!resp || !resp.ok) return;
       const data = await resp.json();
       $("statCantidadHoy").textContent = data.cobros_hoy;
-      $("statRecaudadoHoy").textContent = fmtARS(data.recaudado_hoy);
-      $("statDeudores").textContent = data.deudores;
+      $("statRecaudadoHoy").textContent = fmtImporte(data.recaudado_hoy);
+      $("statDeudoresVencidos").textContent = data.deudores_vencidos;
+      $("statDeudoresAlDia").textContent = data.deudores_al_dia;
     }
 
     // ===========================
-    // ÚLTIMOS COBROS (vista inicio)
+    // ÚLTIMOS COBROS (sin alumno elegido)
     // ===========================
     async function cargarUltimosCobros() {
       const wrap = $("ultimosCobros");
+      wrap.innerHTML = `<tr><td colspan="5">${stateBox("cargando", "Cargando…", "Trayendo los últimos cobros.")}</td></tr>`;
       const resp = await authFetch(`${API_BASE}/ctacte/pagos/?limit=8`);
       if (!resp || !resp.ok) {
-        wrap.innerHTML = `<div class="cobro2-ultimos-empty">No se pudieron cargar los últimos cobros.</div>`;
+        wrap.innerHTML = `<tr><td colspan="5">${stateBox("error", "No se pudieron cargar los últimos cobros", "Revisá la conexión con el servidor.", { accion: "reintentar-ultimos", texto: "Reintentar" })}</td></tr>`;
         return;
       }
       const pagos = (await resp.json()).resultados || [];
       if (!pagos.length) {
-        wrap.innerHTML = `<div class="cobro2-ultimos-empty">Todavía no hay cobros registrados.</div>`;
+        wrap.innerHTML = `<tr><td colspan="5">${stateBox("vacio", "Todavía no hay cobros", "Cuando registres el primero va a aparecer acá.")}</td></tr>`;
         return;
       }
-      wrap.innerHTML = pagos.map(p => {
-        const carreraNombre = (p.detalles && p.detalles[0] && p.detalles[0].carrera_nombre) || "";
-        const fecha = p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
-        return `
-          <button type="button" class="cobro2-ultimo-item" data-alumno="${p.id_alumno || ""}">
-            <div class="cobro2-switcher-avatar" style="width:34px;height:34px;font-size:0.7rem;background:${avatarColor(p.alumno_nombre || "")};color:#fff;">${esc(getInitials("", p.alumno_nombre))}</div>
-            <div class="cobro2-ultimo-info">
-              <p class="nombre">${esc(p.alumno_nombre || "—")}</p>
-              <p class="carrera">${esc(carreraNombre)}</p>
-            </div>
-            <span class="cobro2-chip metodo-${metodoClase(p.metodo)}">${esc(p.metodo || "—")}</span>
-            <span class="cobro2-ultimo-importe">${fmtARS(p.importe_total)}</span>
-            <span class="cobro2-ultimo-fecha">${fecha}</span>
-          </button>`;
-      }).join("");
-      wrap.querySelectorAll(".cobro2-ultimo-item").forEach(btn => {
-        btn.addEventListener("click", () => abrirAlumnoPorId(btn.dataset.alumno));
-      });
+      wrap.innerHTML = pagos.map(p => `
+        <tr class="fila-enlace" data-alumno="${p.id_alumno || ""}" tabindex="0">
+          <td>${fmtFecha(p.fecha_pago)}</td>
+          <td>${esc(p.alumno_nombre || "—")}${p.nro_recibo ? `<span class="dato-secundario">Recibo ${recibo(p.nro_recibo)}</span>` : ""}</td>
+          <td>${esc(p.carrera_nombre || "—")}</td>
+          <td>${esc(metodoTexto(p.metodo))}</td>
+          <td class="num">${fmtImporte(p.importe_total)}</td>
+        </tr>`).join("");
     }
+    // Los pagos anteriores al sistema no tienen método cargado
+    function metodoTexto(desc) {
+      return !desc || /no especificado/i.test(desc) ? "—" : desc;
+    }
+    $("ultimosCobros").addEventListener("click", e => {
+      if (e.target.closest("[data-accion='reintentar-ultimos']")) { cargarUltimosCobros(); return; }
+      const fila = e.target.closest("tr[data-alumno]");
+      if (fila) abrirAlumnoPorId(fila.dataset.alumno);
+    });
+    $("ultimosCobros").addEventListener("keydown", e => {
+      const fila = e.target.closest("tr[data-alumno]");
+      if (fila && e.key === "Enter") { e.preventDefault(); abrirAlumnoPorId(fila.dataset.alumno); }
+    });
 
     async function abrirAlumnoPorId(id) {
       if (!id) return;
       const r = await authFetch(`${API_BASE}/api/alumnos/${id}/`);
-      if (!r || !r.ok) return;
+      if (!r || !r.ok) { showAlert("No se pudo abrir el alumno.", "error"); return; }
       await seleccionarAlumno(await r.json());
     }
 
     // ===========================
-    // DEUDORES (acceso "N alumnos con cuotas pendientes")
-    // ===========================
-    const panelUltimos  = $("panelUltimos");
-    const panelDeudores = $("panelDeudores");
-    const listaDeudores = $("listaDeudores");
-    const buscadorDeudores = $("buscadorDeudores");
-    let filtroDeudores = "";
-
-    const pagerDeudores = crearPaginador($("paginadorDeudores"), {
-      porPagina: 10, etiqueta: "alumnos", claveStorage: "deudores", embebido: true,
-      onChange: () => cargarDeudores(),
-    });
-
-    async function cargarDeudores() {
-      listaDeudores.innerHTML = `<div class="cobro2-ultimos-loading">Cargando…</div>`;
-      const url = new URL(`${API_BASE}/ctacte/deudores/`);
-      url.searchParams.set("limit", pagerDeudores.porPagina);
-      url.searchParams.set("offset", pagerDeudores.offset);
-      if (filtroDeudores) url.searchParams.set("search", filtroDeudores);
-      const resp = await authFetch(url.toString());
-      if (!resp || !resp.ok) {
-        listaDeudores.innerHTML = `<div class="cobro2-ultimos-empty">No se pudo cargar la lista de deudores.</div>`;
-        return;
-      }
-      const data = await resp.json();
-      pagerDeudores.setTotal(data.total || 0);
-      const filas = data.resultados || [];
-      if (!filas.length) {
-        listaDeudores.innerHTML = `<div class="cobro2-ultimos-empty">No hay alumnos con deuda${filtroDeudores ? " para ese filtro" : ""}.</div>`;
-        return;
-      }
-      listaDeudores.innerHTML = filas.map(d => {
-        const nombre = `${d.apellido}, ${d.nombre}`;
-        return `
-          <button type="button" class="cobro2-ultimo-item" data-alumno="${d.id_alumno}">
-            <div class="cobro2-switcher-avatar" style="width:34px;height:34px;font-size:0.7rem;background:${avatarColor(nombre)};color:#fff;">${esc(getInitials(d.nombre, d.apellido))}</div>
-            <div class="cobro2-ultimo-info">
-              <p class="nombre">${esc(nombre)}</p>
-              <p class="carrera">DNI ${esc(d.dni || "—")} · ${d.cuotas} cuota${d.cuotas === 1 ? "" : "s"} adeudada${d.cuotas === 1 ? "" : "s"}</p>
-            </div>
-            <span></span>
-            <span class="cobro2-ultimo-importe deuda">${fmtARS(d.deuda)}</span>
-            <span class="material-icons cobro2-ultimo-fecha">chevron_right</span>
-          </button>`;
-      }).join("");
-      listaDeudores.querySelectorAll(".cobro2-ultimo-item").forEach(btn => {
-        btn.addEventListener("click", () => abrirAlumnoPorId(btn.dataset.alumno));
-      });
-    }
-
-    function mostrarDeudores() {
-      if (alumnoSeleccionado) btnCerrarAlumno.click();
-      panelUltimos.classList.add("oculto");
-      panelDeudores.classList.remove("oculto");
-      pagerDeudores.irA(1);
-      cargarDeudores();
-    }
-    $("chipDeudores").addEventListener("click", mostrarDeudores);
-    $("btnVolverUltimos").addEventListener("click", () => {
-      panelDeudores.classList.add("oculto");
-      panelUltimos.classList.remove("oculto");
-    });
-    let timerDeudores;
-    buscadorDeudores.addEventListener("input", () => {
-      clearTimeout(timerDeudores);
-      timerDeudores = setTimeout(() => {
-        filtroDeudores = buscadorDeudores.value.trim();
-        pagerDeudores.irA(1);
-        cargarDeudores();
-      }, 300);
-    });
-
-    // ===========================
-    // SWITCHER DE ALUMNO (busca en TODOS los alumnos, no solo activos:
+    // BUSCADOR DE ALUMNO (busca en TODOS los alumnos, no solo activos:
     // a un dado de baja o egresado también se le cobra la deuda)
     // ===========================
-    function abrirDropdown() {
-      alumnoDropdown.style.display = "block";
-      buscadorAlumno.value = "";
-      alumnoResultados.innerHTML = "";
-      buscadorAlumno.focus();
-    }
-    function cerrarDropdown() { alumnoDropdown.style.display = "none"; }
-
-    alumnoSwitcher.addEventListener("click", () => {
-      if (alumnoDropdown.style.display === "block") cerrarDropdown();
-      else abrirDropdown();
-    });
-    document.addEventListener("click", (e) => {
-      if (!alumnoSwitcher.contains(e.target) && !alumnoDropdown.contains(e.target)) cerrarDropdown();
-    });
+    let alumnosEncontrados = [];
+    function cerrarResultados() { alumnoResultados.classList.add("oculto"); }
 
     let searchTimer;
     buscadorAlumno.addEventListener("input", () => {
       clearTimeout(searchTimer);
       const q = buscadorAlumno.value.trim();
-      if (q.length < 2) { alumnoResultados.innerHTML = ""; return; }
+      if (q.length < 2) { cerrarResultados(); return; }
       searchTimer = setTimeout(() => buscarAlumnos(q), 250);
+    });
+    buscadorAlumno.addEventListener("keydown", e => {
+      if (e.key === "Enter" && alumnosEncontrados.length === 1 && !alumnoResultados.classList.contains("oculto")) {
+        e.preventDefault();
+        seleccionarAlumno(alumnosEncontrados[0]);
+      }
+    });
+    document.addEventListener("click", e => {
+      if (!e.target.closest(".cobros-buscar-campo")) cerrarResultados();
     });
 
     function estadoGeneral(alumno) {
@@ -269,102 +201,101 @@
       if (!carreras.length) return alumno.estado_nombre || "";
       return carreras.some(c => c.activa) ? "Activo" : (carreras[0].estado || "");
     }
+    function chipEstadoAlumno(estado) {
+      if (!estado || estado.toLowerCase() === "activo") return "";
+      return ` <span class="chip chip-neutro">${esc(estado)}</span>`;
+    }
 
     async function buscarAlumnos(q) {
       const resp = await authFetch(`${API_BASE}/api/alumnos/?search=${encodeURIComponent(q)}&estado=all`);
       if (!resp) return;
-      const data = await resp.json();
-      const alumnos = (Array.isArray(data) ? data : (data.results || [])).slice(0, 30);
-      if (!alumnos.length) {
-        alumnoResultados.innerHTML = `<div class="cobro2-dropdown-resultado" style="cursor:default;color:var(--text-muted);">Sin resultados</div>`;
+      alumnoResultados.classList.remove("oculto");
+      if (!resp.ok) {
+        alumnoResultados.innerHTML = `<div class="no-results">No se pudo buscar. Probá de nuevo.</div>`;
         return;
       }
-      alumnoResultados.innerHTML = alumnos.map(a => {
-        const estado = estadoGeneral(a);
-        const etiqueta = estado && estado.toLowerCase() !== "activo"
-          ? `<span class="cobro2-estado-alumno">${esc(estado)}</span>` : "";
-        return `
-          <button type="button" class="cobro2-dropdown-resultado" data-id="${a.id_alumno}">
-            <div class="nombre">${esc(`${a.apellido}, ${a.nombre}`)} ${etiqueta}</div>
-            <div class="carrera">${esc(a.carrera_nombre || "")}</div>
-          </button>`;
-      }).join("");
-      alumnoResultados.querySelectorAll(".cobro2-dropdown-resultado[data-id]").forEach(btn => {
-        btn.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          const alumno = alumnos.find(a => String(a.id_alumno) === btn.dataset.id);
-          if (alumno) seleccionarAlumno(alumno);
-        });
-      });
+      const data = await resp.json();
+      alumnosEncontrados = (Array.isArray(data) ? data : (data.results || [])).slice(0, 30);
+      if (!alumnosEncontrados.length) {
+        alumnoResultados.innerHTML = `<div class="no-results">Ningún alumno coincide con «${esc(q)}».</div>`;
+        return;
+      }
+      alumnoResultados.innerHTML = alumnosEncontrados.map(a => `
+        <div class="suggestion-item" data-id="${a.id_alumno}">
+          ${esc(`${a.apellido}, ${a.nombre}`)}${chipEstadoAlumno(estadoGeneral(a))}
+          <span class="dato-secundario">${a.dni ? `DNI ${esc(a.dni)} · ` : ""}${esc(a.carrera_nombre || "Sin carrera")}</span>
+        </div>`).join("");
     }
+    alumnoResultados.addEventListener("mousedown", e => {
+      const item = e.target.closest(".suggestion-item[data-id]");
+      if (!item) return;
+      e.preventDefault();
+      const alumno = alumnosEncontrados.find(a => String(a.id_alumno) === item.dataset.id);
+      if (alumno) seleccionarAlumno(alumno);
+    });
 
     async function seleccionarAlumno(alumno) {
       alumnoSeleccionado = alumno;
       pagoSeleccionado = null;
-      cerrarDropdown();
+      anioActivo = null;
+      cerrarResultados();
+      buscadorAlumno.value = "";
 
-      const estado = estadoGeneral(alumno);
-      alumnoSwitcher.classList.remove("sin-seleccion");
-      alumnoAvatar.textContent = getInitials(alumno.nombre, alumno.apellido);
-      alumnoNombre.innerHTML = `${esc(`${alumno.apellido}, ${alumno.nombre}`)}${
-        estado && estado.toLowerCase() !== "activo" ? ` <span class="cobro2-estado-alumno">${esc(estado)}</span>` : ""}`;
-      alumnoCarrera.textContent = (alumno.carreras && alumno.carreras[0] && alumno.carreras[0].descripcion) || "";
+      alumnoNombre.innerHTML = `${esc(`${alumno.apellido}, ${alumno.nombre}`)}${chipEstadoAlumno(estadoGeneral(alumno))}`;
+      btnEstadoCuenta.href = `/cobros/estado-cuenta/${alumno.id_alumno}/`;
 
+      bloqueBuscar.classList.add("oculto");
+      bloqueAlumno.classList.remove("oculto");
       vistaInicio.classList.add("oculto");
       vistaAlumno.classList.remove("oculto");
-      toolbar.classList.remove("oculto");
-      btnSeleccionarAdeudadas.classList.remove("oculto");
-      btnCerrarAlumno.classList.remove("oculto");
-      cardHeaderTitulo.textContent = "CUOTAS";
 
       const carreras = alumno.carreras || [];
       if (!carreras.length) {
-        carreraChipsWrap.classList.add("oculto");
-        cuotasRows.innerHTML = `<p style="color:var(--text-muted); padding:12px;">El alumno no tiene carreras.</p>`;
+        carreraTabs.classList.add("oculto");
         yearTabsWrap.innerHTML = "";
-        pendienteBadge.textContent = "";
+        resumenDeuda.className = "chip oculto";
+        actualizarDatosAlumno();
+        cuotasRows.innerHTML = `<tr><td colspan="7">${stateBox("vacio", "El alumno no tiene carreras", "Agregale una carrera desde su ficha para generarle cuotas.")}</td></tr>`;
+        updateToolbarButtons();
         return;
       }
 
       // Carrera inicial: la primera activa (si no hay, la primera)
       carreraSeleccionadaId = (carreras.find(c => c.activa) || carreras[0]).id_carrera;
-      marcarCarreraActiva();
       if (carreras.length > 1) {
-        renderCarreraChips(carreras);
-        carreraChipsWrap.classList.remove("oculto");
+        renderCarreraTabs(carreras);
+        carreraTabs.classList.remove("oculto");
       } else {
-        carreraChipsWrap.classList.add("oculto");
-        carreraChipsWrap.innerHTML = "";
+        carreraTabs.classList.add("oculto");
+        carreraTabs.innerHTML = "";
       }
-
+      actualizarDatosAlumno();
       await cargarMesesPendientes();
     }
 
-    function renderCarreraChips(carreras) {
-      carreraChipsWrap.innerHTML = carreras.map(c => `
-        <button type="button" class="cobro2-carrera-chip" data-id="${c.id_carrera}">
-          <span class="dot" style="background:${esc(c.color || "#1E3A8A")};"></span>
-          ${esc(c.descripcion)}
-          ${c.activa ? "" : `<span class="cobro2-carrera-chip-estado">${esc(c.estado || "")}</span>`}
+    function actualizarDatosAlumno() {
+      const a = alumnoSeleccionado;
+      const actual = (a.carreras || []).find(c => c.id_carrera === carreraSeleccionadaId);
+      alumnoDatos.textContent = [a.dni ? `DNI ${a.dni}` : "", actual ? actual.descripcion : ""].filter(Boolean).join(" · ");
+    }
+
+    function renderCarreraTabs(carreras) {
+      carreraTabs.innerHTML = carreras.map(c => `
+        <button type="button" data-id="${c.id_carrera}" class="${c.id_carrera === carreraSeleccionadaId ? "active" : ""}">
+          <span class="dot" style="background:${esc(c.color || "")};"></span>
+          ${esc(c.descripcion)}${c.activa ? "" : ` (${esc(c.estado || "")})`}
         </button>`).join("");
-      marcarCarreraActiva();
-      carreraChipsWrap.querySelectorAll(".cobro2-carrera-chip").forEach(chip => {
-        chip.addEventListener("click", async () => {
-          carreraSeleccionadaId = parseInt(chip.dataset.id, 10);
-          pagoSeleccionado = null;
-          marcarCarreraActiva();
-          await cargarMesesPendientes();
-        });
-      });
     }
-    function marcarCarreraActiva() {
-      carreraChipsWrap.querySelectorAll(".cobro2-carrera-chip").forEach(chip => {
-        chip.classList.toggle("active", parseInt(chip.dataset.id, 10) === carreraSeleccionadaId);
-      });
-      // Debajo del nombre: la carrera que se está viendo (no siempre la primera)
-      const actual = (alumnoSeleccionado?.carreras || []).find(c => c.id_carrera === carreraSeleccionadaId);
-      if (actual) alumnoCarrera.textContent = actual.descripcion;
-    }
+    carreraTabs.addEventListener("click", async e => {
+      const tab = e.target.closest("button[data-id]");
+      if (!tab) return;
+      carreraSeleccionadaId = parseInt(tab.dataset.id, 10);
+      pagoSeleccionado = null;
+      anioActivo = null;
+      carreraTabs.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === tab));
+      actualizarDatosAlumno();
+      await cargarMesesPendientes();
+    });
 
     btnCerrarAlumno.addEventListener("click", () => {
       alumnoSeleccionado = null;
@@ -372,25 +303,18 @@
       pagoSeleccionado = null;
       ultimaDataMeses = null;
 
-      alumnoSwitcher.classList.add("sin-seleccion");
-      alumnoAvatar.innerHTML = '<span class="material-icons" style="font-size:20px;">search</span>';
-      alumnoNombre.textContent = "Buscar alumno...";
-      alumnoCarrera.textContent = "Nombre, apellido o documento";
-
+      bloqueAlumno.classList.add("oculto");
+      bloqueBuscar.classList.remove("oculto");
       vistaAlumno.classList.add("oculto");
       vistaInicio.classList.remove("oculto");
-      toolbar.classList.add("oculto");
-      btnSeleccionarAdeudadas.classList.add("oculto");
-      btnCerrarAlumno.classList.add("oculto");
-      carreraChipsWrap.classList.add("oculto");
-      cardHeaderTitulo.textContent = "BUSCAR ALUMNO";
+      buscadorAlumno.focus();
 
       cargarUltimosCobros();
       cargarStatsHoy();
     });
 
     // ===========================
-    // CUENTA CORRIENTE: tabs de año + filas
+    // CUENTA DEL ALUMNO: pestañas de año + filas
     // ===========================
     function cuotasDeCarrera(anio) {
       return ((ultimaDataMeses && ultimaDataMeses.meses[anio]) || [])
@@ -398,9 +322,18 @@
     }
 
     async function cargarMesesPendientes() {
-      cuotasRows.innerHTML = `<div style="padding:20px; color:var(--text-muted);">Cargando cuotas…</div>`;
+      cuotasRows.innerHTML = `<tr><td colspan="7">${stateBox("cargando", "Cargando…", "Trayendo las cuotas del alumno.")}</td></tr>`;
       const resp = await authFetch(`${API_BASE}/ctacte/pendientes/?alumno=${alumnoSeleccionado.id_alumno}`);
       if (!resp) return;
+      // Antes un error del servidor se mostraba como "Sin cuotas generadas"
+      if (!resp.ok) {
+        ultimaDataMeses = null;
+        yearTabsWrap.innerHTML = "";
+        resumenDeuda.className = "chip oculto";
+        cuotasRows.innerHTML = `<tr><td colspan="7">${stateBox("error", "No se pudieron cargar las cuotas", "El servidor no respondió bien. No significa que el alumno no tenga cuotas.", { accion: "reintentar-cuotas", texto: "Reintentar" })}</td></tr>`;
+        updateToolbarButtons();
+        return;
+      }
       ultimaDataMeses = await resp.json();
 
       const anios = Object.keys(ultimaDataMeses.meses || {})
@@ -409,133 +342,114 @@
 
       if (!anios.length) {
         yearTabsWrap.innerHTML = "";
-        cuotasRows.innerHTML = `<p style="color:var(--text-muted); padding:12px;">Sin cuotas generadas para esta carrera.</p>`;
-        pendienteBadge.textContent = "";
-        pendienteBadge.className = "cobro2-badge";
+        resumenDeuda.className = "chip oculto";
+        cuotasRows.innerHTML = `<tr><td colspan="7">${stateBox("vacio", "Sin cuotas para esta carrera", "Todavía no se le generó ninguna cuota.")}</td></tr>`;
         updateToolbarButtons();
         return;
       }
 
-      yearTabsWrap.innerHTML = anios.map(a => `<button type="button" class="cobro2-year-tab" data-year="${a}">${a}</button>`).join("");
-      yearTabsWrap.querySelectorAll(".cobro2-year-tab").forEach(btn => {
-        btn.addEventListener("click", () => activarAnio(btn.dataset.year));
-      });
+      yearTabsWrap.innerHTML = anios.map(a => {
+        const deuda = cuotasDeCarrera(a).some(m => !m.pagado && !m.adelanto);
+        return `<button type="button" data-year="${a}" class="${deuda ? "con-aviso" : ""}" title="${deuda ? "Tiene cuotas adeudadas" : "Sin deuda"}">${a}</button>`;
+      }).join("");
 
-      cuotasRows.innerHTML = anios.map(renderYearGroup).join("");
+      cuotasRows.innerHTML = anios.map(renderAnio).join("");
 
-      cuotasRows.querySelectorAll(".cobro2-row").forEach(row => {
-        row.addEventListener("click", (e) => {
-          if (e.target.closest(".cobro2-row-pago-link")) return;
-          onClickRow(row);
-        });
-      });
-      cuotasRows.querySelectorAll(".cobro2-row-pago-link").forEach(link => {
-        link.addEventListener("click", (e) => {
-          e.stopPropagation();
-          seleccionarPago(link.dataset.pago);
-        });
-      });
-
-      marcarAnioConDeuda();
       recalcularBloqueos();
       updateToolbarButtons();
+      actualizarResumenDeuda();
 
-      const anioPreferido = anioActivo && anios.includes(anioActivo) ? anioActivo : anios[0];
-      activarAnio(anioPreferido);
+      // Año inicial: el de la cuota adeudada más vieja (es la que hay que
+      // pagar primero); si no hay deuda, el más reciente.
+      const conDeuda = anios.filter(a => cuotasDeCarrera(a).some(m => !m.pagado && !m.adelanto));
+      const preferido = anioActivo && anios.includes(anioActivo)
+        ? anioActivo
+        : (conDeuda.length ? conDeuda[conDeuda.length - 1] : anios[0]);
+      activarAnio(preferido);
+    }
+    cuotasRows.addEventListener("click", e => {
+      if (e.target.closest("[data-accion='reintentar-cuotas']")) { cargarMesesPendientes(); return; }
+      const enlace = e.target.closest(".cobros-pago-link");
+      if (enlace) { seleccionarPago(enlace.dataset.pago); return; }
+      const fila = e.target.closest("tr.cobros-cuota");
+      if (fila) onClickRow(fila);
+    });
+    yearTabsWrap.addEventListener("click", e => {
+      const tab = e.target.closest("button[data-year]");
+      if (tab) activarAnio(tab.dataset.year);
+    });
+
+    function renderAnio(anio) {
+      // De la más vieja a la más nueva: es el orden en que se pagan
+      // (Inscripción primero, Diciembre al final).
+      return cuotasDeCarrera(anio).slice().sort((a, b) => a.orden - b.orden)
+        .map(m => renderRow(m, anio)).join("");
     }
 
-    function renderYearGroup(anio) {
-      // Más nueva arriba (Diciembre primero, Inscripción al final)
-      const rows = cuotasDeCarrera(anio).slice().sort((a, b) => b.orden - a.orden);
-
-      // Filas pagadas en un mismo pago se agrupan en una tarjeta
-      const blocks = [];
-      rows.forEach((m, idx) => {
-        const prev = rows[idx - 1];
-        const cont = m.pagado && m.id_pago && prev && prev.pagado && prev.id_pago === m.id_pago;
-        if (cont) blocks[blocks.length - 1].push(m);
-        else blocks.push([m]);
-      });
-
-      const bloques = blocks.map(block => `
-        <div class="cobro2-block">${block.map(m => renderRow(m, anio)).join("")}</div>
-      `).join("");
-      return `<div class="cobro2-year-group oculto" data-year-group="${anio}">${bloques}</div>`;
+    function chipEstado(m) {
+      if (m.pagado) return `<span class="chip chip-ok"><span class="dot"></span>Pagada</span>`;
+      if (m.adelanto) return `<span class="chip"><span class="dot"></span>Se puede adelantar</span>`;
+      if (m.estado === "parcial") return `<span class="chip chip-aviso"><span class="dot"></span>Parcial</span>`;
+      if (m.vencida || m.estado === "vencida") return `<span class="chip chip-error"><span class="dot"></span>Vencida</span>`;
+      return `<span class="chip chip-aviso"><span class="dot"></span>Pendiente</span>`;
     }
 
     function renderRow(m, anio) {
-      const estado = m.estado;                 // pagada | pendiente | vencida | parcial
       const paid = m.pagado;
-      let chip;
-      if (paid) chip = `<span class="cobro2-chip metodo-${metodoClase(m.metodo)}">${esc(m.metodo || "—")}</span>`;
-      else if (estado === "parcial") chip = `<span class="cobro2-chip estado-parcial">Parcial</span>`;
-      else if (estado === "vencida") chip = `<span class="cobro2-chip metodo-pendiente">Vencida</span>`;
-      else chip = `<span class="cobro2-chip estado-pendiente">Pendiente</span>`;
-
+      const pagos = m.pagos || [];
+      // Un enlace por pago aplicado: así cualquiera se puede imprimir, enviar
+      // o anular (la fila en sí selecciona el último).
       let detalle = "";
-      if (paid && m.fecha_pago) detalle = `<p class="detalle">${esc(m.fecha_pago)}</p>`;
-      // Cuota pagada en varias partes (parcial + saldo): un enlace por pago,
-      // así cualquiera de ellos se puede imprimir o anular (la fila en sí
-      // solo selecciona el último).
-      if (paid && m.pagos && m.pagos.length > 1) {
-        detalle = `<p class="detalle">Pagada en ${m.pagos.length} pagos: ${m.pagos.map(p =>
-          `<button type="button" class="cobro2-row-pago-link" data-pago="${p.id_pago}" title="${esc(p.metodo || "")} ${fmtARS(p.importe)}">${esc(p.fecha_pago || "")} (${fmtARS(p.importe)})</button>`
-        ).join(" · ")}</p>`;
+      if (pagos.length === 1 && paid) {
+        const p = pagos[0];
+        detalle = `${esc(metodoTexto(p.metodo))} · ${esc(p.fecha_pago || "")}${p.nro_recibo ? ` · Recibo ${recibo(p.nro_recibo)}` : ""}`;
+      } else if (pagos.length) {
+        detalle = `${paid ? "Pagada en" : "Lleva"} ${plural(pagos.length, "pago", "pagos")}: ` + pagos.map(p =>
+          `<button type="button" class="cobros-pago-link" data-pago="${p.id_pago}" title="${esc(metodoTexto(p.metodo))}${p.nro_recibo ? ` · Recibo ${recibo(p.nro_recibo)}` : ""}">${esc(p.fecha_pago || "")} (${fmtImporte(p.importe)})</button>`
+        ).join(" · ");
       }
-      if (estado === "parcial" && m.pagos && m.pagos.length) {
-        detalle = `<p class="detalle">Pagado ${fmtARS(m.importe_pagado)} de ${fmtARS(m.importe)} ·
-          <button type="button" class="cobro2-row-pago-link" data-pago="${m.id_pago}">ver pago</button></p>`;
-      }
+      if (m.recargo_pagado > 0) detalle += `${detalle ? " · " : ""}Recargo cobrado ${fmtImporte(m.recargo_pagado)}`;
 
-      const importe = paid ? m.importe : m.saldo;
       return `
-        <div class="cobro2-row" data-anio="${anio}" data-id_mes="${m.id_mes}" data-orden="${m.orden}"
-             data-paid="${paid}" data-pago="${paid ? (m.id_pago || "") : ""}">
-          <input type="checkbox" class="cuota-check" ${paid ? "checked disabled" : ""} tabindex="-1">
-          <div class="cobro2-row-mes">
-            <p class="nombre">${esc(m.descripcion)}</p>
-            ${detalle}
-          </div>
-          ${chip}
-          <span class="cobro2-row-importe">${fmtARS(importe)}${estado === "parcial" ? '<span class="cobro2-row-saldo-label">saldo</span>' : ""}</span>
-        </div>`;
+        <tr class="cobros-cuota" data-anio="${anio}" data-id_mes="${m.id_mes}" data-orden="${m.orden}"
+            data-paid="${paid}" data-adelanto="${!!m.adelanto}" data-pago="${paid ? (m.id_pago || "") : ""}" data-saldo="${m.saldo}">
+          <td class="col-check"><input type="checkbox" class="cuota-check" ${paid ? "checked disabled" : ""} tabindex="-1" aria-label="Elegir ${esc(m.descripcion)} ${anio}"></td>
+          <td>${esc(m.descripcion)} ${anio}${detalle ? `<span class="dato-secundario">${detalle}</span>` : ""}</td>
+          <td>${m.vencimiento ? esc(m.vencimiento) : "—"}</td>
+          <td>${chipEstado(m)}</td>
+          <td class="num">${fmtImporte(m.importe)}</td>
+          <td class="num">${m.importe_pagado > 0 ? fmtImporte(m.importe_pagado) : "—"}</td>
+          <td class="num">${paid ? "—" : `<strong>${fmtImporte(m.saldo)}</strong>`}</td>
+        </tr>`;
     }
 
     function activarAnio(anio) {
       anioActivo = anio;
-      yearTabsWrap.querySelectorAll(".cobro2-year-tab").forEach(b => b.classList.toggle("active", b.dataset.year === anio));
-      cuotasRows.querySelectorAll(".cobro2-year-group").forEach(g => g.classList.toggle("oculto", g.dataset.yearGroup !== anio));
-      actualizarBadgePendientes(anio);
+      yearTabsWrap.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.year === anio));
+      cuotasRows.querySelectorAll("tr.cobros-cuota").forEach(r => r.classList.toggle("oculto", r.dataset.anio !== anio));
     }
 
-    function marcarAnioConDeuda() {
-      yearTabsWrap.querySelectorAll(".cobro2-year-tab").forEach(b => {
-        const deuda = cuotasDeCarrera(b.dataset.year).some(m => !m.pagado);
-        b.classList.toggle("con-deuda", deuda);
-      });
-    }
-
-    function actualizarBadgePendientes(anio) {
-      const pendientes = cuotasDeCarrera(anio).filter(m => !m.pagado);
-      if (!pendientes.length) {
-        pendienteBadge.textContent = "Al día";
-        pendienteBadge.className = "cobro2-badge al-dia";
-      } else {
-        const total = pendientes.reduce((s, m) => s + (m.saldo || 0), 0);
-        pendienteBadge.textContent = `${pendientes.length} cuota${pendientes.length > 1 ? "s" : ""} adeudada${pendientes.length > 1 ? "s" : ""} · ${fmtARS(total)}`;
-        pendienteBadge.className = "cobro2-badge pendiente";
+    function actualizarResumenDeuda() {
+      const adeudadas = filasAdeudadas().filter(r => r.dataset.adelanto !== "true");
+      if (!adeudadas.length) {
+        resumenDeuda.className = "chip chip-ok";
+        resumenDeuda.innerHTML = `<span class="dot"></span>Al día`;
+        return;
       }
+      const total = adeudadas.reduce((s, r) => s + parseFloat(r.dataset.saldo || 0), 0);
+      resumenDeuda.className = "chip chip-error";
+      resumenDeuda.innerHTML = `<span class="dot"></span>Debe ${plural(adeudadas.length, "cuota", "cuotas")} · ${fmtImporte(total)}`;
     }
 
     // ===========================
     // ORDEN DE COBRO: se paga de la cuota adeudada más vieja a la más nueva
     // (incluido el saldo de una parcial). La selección tiene que ser siempre
-    // las N más viejas — el backend lo vuelve a validar.
+    // las N más viejas; el servidor lo vuelve a validar.
     // ===========================
     const claveFila = r => parseInt(r.dataset.anio, 10) * 100 + parseInt(r.dataset.orden, 10);
 
     function filasAdeudadas() {
-      return Array.from(cuotasRows.querySelectorAll(".cobro2-row[data-paid='false']"))
+      return Array.from(cuotasRows.querySelectorAll("tr.cobros-cuota[data-paid='false']"))
         .sort((a, b) => claveFila(a) - claveFila(b));
     }
 
@@ -545,7 +459,10 @@
       adeudadas.forEach((r, i) => {
         // Se puede tocar: la siguiente a la selección, o la última seleccionada (para sacarla)
         const tocable = i === nSel || (nSel > 0 && i === nSel - 1);
-        r.classList.toggle("bloqueado", !tocable && !r.classList.contains("seleccionada"));
+        const bloqueada = !tocable && !r.classList.contains("seleccionada");
+        r.classList.toggle("bloqueada", bloqueada);
+        r.title = bloqueada ? "Primero se paga la cuota adeudada más vieja." : "";
+        r.querySelector(".cuota-check").disabled = bloqueada;
       });
     }
 
@@ -556,21 +473,17 @@
     }
 
     function limpiarSeleccionPago() {
-      cuotasRows.querySelectorAll(".cobro2-row.seleccionada-pago").forEach(r => r.classList.remove("seleccionada-pago"));
+      cuotasRows.querySelectorAll("tr.seleccionada-pago").forEach(r => r.classList.remove("seleccionada-pago"));
       pagoSeleccionado = null;
     }
 
     function onClickRow(row) {
-      const paid = row.dataset.paid === "true";
-
-      if (paid) {
+      if (row.dataset.paid === "true") {
         // Fila pagada: seleccionar/deseleccionar el pago completo
         const pagoId = row.dataset.pago;
         if (!pagoId) return;
-        if (pagoSeleccionado === pagoId) limpiarSeleccionPago();
+        if (pagoSeleccionado === pagoId) { limpiarSeleccionPago(); updateToolbarButtons(); }
         else seleccionarPago(pagoId);
-        refreshBlocks();
-        updateToolbarButtons();
         return;
       }
 
@@ -580,27 +493,22 @@
 
       if (row.classList.contains("seleccionada")) {
         if (idx !== nSel - 1) {
-          vibrar(row, "Para sacar una cuota, empezá por la más nueva seleccionada.");
+          showAlert("Para sacar una cuota, empezá por la más nueva que marcaste.", "warning");
           return;
         }
         marcarSeleccion(row, false);
       } else {
         if (idx !== nSel) {
-          vibrar(row, "Las cuotas se pagan en orden: primero la más vieja adeudada.");
+          const primera = adeudadas[nSel];
+          showAlert(`Las cuotas se pagan en orden. Primero va ${primera.cells[1].firstChild.textContent.trim()}.`, "warning");
+          if (primera.dataset.anio !== anioActivo) activarAnio(primera.dataset.anio);
           return;
         }
         limpiarSeleccionPago();
         marcarSeleccion(row, true);
       }
-      refreshBlocks();
       recalcularBloqueos();
       updateToolbarButtons();
-    }
-
-    function vibrar(row, msg) {
-      row.classList.add("cobro2-vibrar");
-      setTimeout(() => row.classList.remove("cobro2-vibrar"), 300);
-      showAlert(msg, "warning");
     }
 
     function seleccionarPago(pagoId) {
@@ -608,38 +516,35 @@
       filasAdeudadas().forEach(r => marcarSeleccion(r, false));
       limpiarSeleccionPago();
       pagoSeleccionado = String(pagoId);
-      cuotasRows.querySelectorAll(`.cobro2-row[data-pago="${pagoSeleccionado}"]`).forEach(r => r.classList.add("seleccionada-pago"));
-      // Un pago parcial no tiene fila "pagada": resaltar la fila de la cuota
-      cuotasRows.querySelectorAll(`.cobro2-row-pago-link[data-pago="${pagoSeleccionado}"]`).forEach(l => l.closest(".cobro2-row").classList.add("seleccionada-pago"));
+      cuotasRows.querySelectorAll(`tr.cobros-cuota[data-pago="${pagoSeleccionado}"]`).forEach(r => r.classList.add("seleccionada-pago"));
+      // Un pago a cuenta no tiene fila "pagada": resaltar la fila de la cuota
+      cuotasRows.querySelectorAll(`.cobros-pago-link[data-pago="${pagoSeleccionado}"]`).forEach(l => l.closest("tr").classList.add("seleccionada-pago"));
       recalcularBloqueos();
-      refreshBlocks();
       updateToolbarButtons();
     }
 
-    function refreshBlocks() {
-      cuotasRows.querySelectorAll(".cobro2-block").forEach(block => {
-        const activa = block.querySelector(".cobro2-row.seleccionada, .cobro2-row.seleccionada-pago");
-        block.classList.toggle("seleccionado", !!activa);
-      });
+    function filasSeleccionadas() {
+      return filasAdeudadas().filter(r => r.classList.contains("seleccionada"));
     }
-
     function cuotasSeleccionadas() {
-      return filasAdeudadas()
-        .filter(r => r.classList.contains("seleccionada"))
+      return filasSeleccionadas()
         .map(r => ({ mes: parseInt(r.dataset.id_mes, 10), anio: parseInt(r.dataset.anio, 10) }));
     }
 
     function updateToolbarButtons() {
-      const hayCuotas = cuotasSeleccionadas().length > 0;
-      btnPagar.classList.toggle("activo", hayCuotas);
-      btnImprimir.classList.toggle("activo", !!pagoSeleccionado);
-      btnAnular.classList.toggle("activo", !!pagoSeleccionado);
+      const filas = filasSeleccionadas();
+      btnPagar.disabled = !filas.length;
+      const total = filas.reduce((s, r) => s + parseFloat(r.dataset.saldo || 0), 0);
+      btnPagarTexto.textContent = filas.length
+        ? `Pagar ${plural(filas.length, "cuota", "cuotas")} · ${fmtImporte(total)}`
+        : "Pagar";
+      [btnImprimir, btnEnviar, btnAnular].forEach(b => { b.disabled = !pagoSeleccionado; });
+      $("btnSeleccionarAdeudadas").classList.toggle("oculto", !filasAdeudadas().length);
     }
 
-    btnSeleccionarAdeudadas.addEventListener("click", () => {
+    $("btnSeleccionarAdeudadas").addEventListener("click", () => {
       limpiarSeleccionPago();
       filasAdeudadas().forEach(r => marcarSeleccion(r, true));
-      refreshBlocks();
       recalcularBloqueos();
       updateToolbarButtons();
     });
@@ -649,13 +554,8 @@
     // ===========================
     let cotizacionActual = null;
 
-    function mostrarError(el, msg) {
-      el.textContent = msg;
-      el.style.display = msg ? "block" : "none";
-    }
-
     async function cotizar() {
-      detalleBody.innerHTML = `<tr><td colspan="3" class="cobro2-detalle-cargando">Calculando…</td></tr>`;
+      detalleBody.innerHTML = `<tr><td colspan="4">Calculando…</td></tr>`;
       const resp = await authFetch(`${API_BASE}/ctacte/cotizar-pago/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrftoken },
@@ -664,75 +564,112 @@
           id_carrera: carreraSeleccionadaId,
           cuotas: cuotasSeleccionadas(),
           recargo: recargoCheck.checked,
+          usar_saldo: usarSaldoCheck.checked,
         }),
       });
       if (!resp) return null;
       const data = await leerJSON(resp);
       if (!resp.ok) {
         cotizacionActual = null;
-        detalleBody.innerHTML = `<tr><td colspan="3" class="cobro2-detalle-cargando">—</td></tr>`;
+        detalleBody.innerHTML = `<tr><td colspan="4">—</td></tr>`;
         detalleTotal.textContent = "—";
         mostrarError(formError, data.error || "No se pudo calcular el importe.");
+        actualizarBotonGuardar();
         return null;
       }
       cotizacionActual = data;
       detalleBody.innerHTML = data.items.map(i => `
         <tr>
-          <td>${esc(i.descripcion)} ${i.anio}${i.ya_pagado > 0 ? ' <span class="cobro2-detalle-nota">(saldo)</span>' : ""}${i.atrasada ? ' <span class="cobro2-detalle-nota atrasada">atrasada</span>' : ""}</td>
-          <td class="num">${fmtARS(i.saldo)}</td>
-          <td class="num">${i.recargo > 0 ? fmtARS(i.recargo) : "—"}</td>
+          <td>${esc(i.descripcion)} ${i.anio}
+            ${i.ya_pagado > 0 ? ' <span class="chip chip-aviso">Saldo</span>' : ""}
+            ${i.atrasada ? ' <span class="chip chip-error">Atrasada</span>' : ""}</td>
+          <td>${i.vencimiento ? esc(i.vencimiento) : "—"}</td>
+          <td class="num">${fmtImporte(i.saldo)}</td>
+          <td class="num">${i.recargo > 0 ? fmtImporte(i.recargo) : "—"}</td>
         </tr>`).join("");
-      detalleTotal.textContent = fmtARS(data.total);
+      detalleTotal.textContent = fmtImporte(data.total);
 
-      // Recargo: solo si la carrera tiene uno configurado y hay cuotas atrasadas
+      // Recargo: solo si la carrera tiene uno configurado y hay cuotas que lo llevan
       const sinRecargo = !(data.recargo_vigente > 0);
-      recargoCheck.disabled = sinRecargo || !data.hay_atrasadas;
+      recargoCheck.disabled = sinRecargo || !(data.recargo_posible > 0);
       if (recargoCheck.disabled) recargoCheck.checked = false;
+      recargoEstado.textContent = recargoCheck.checked ? `Aplicar ${fmtImporte(data.total_recargos)}` : "No aplicar";
       recargoHelper.textContent = sinRecargo
-        ? "La carrera no tiene recargo configurado (se carga en Carreras → Editar)."
-        : !data.hay_atrasadas
-          ? "Ninguna de las cuotas seleccionadas está atrasada."
-          : `Suma ${fmtARS(data.recargo_vigente)} por cada cuota atrasada.`;
+        ? "La carrera no tiene recargo cargado. Se carga en Carreras."
+        : !(data.recargo_posible > 0)
+          ? "Ninguna de las cuotas elegidas lleva recargo."
+          : recargoCheck.checked
+            ? (data.recargo_tipo === "PORCENTAJE"
+                ? `Es el ${String(data.recargo_vigente).replace(".", ",")} % de cada cuota atrasada.`
+                : `Son ${fmtImporte(data.recargo_vigente)} por cada cuota atrasada.`)
+            : `Corresponden ${fmtImporte(data.recargo_posible)} de recargo. Si no se aplica, queda registrado.`;
 
-      importeInput.max = data.total;
-      importeInput.value = data.total.toFixed(2);
+      // Fecha: tope hacia atrás para quien no es administrador
+      fechaPagoInput.min = data.fecha_minima || "";
+      fechaHelper.textContent = data.fecha_minima
+        ? `Desde el ${fmtFecha(data.fecha_minima)}. Una fecha anterior la carga un administrador.`
+        : "Podés elegir un día anterior si el pago se hizo antes.";
+
+      // Saldo a favor de cobros anteriores en esta carrera (COB-25)
+      const conSaldo = data.saldo_a_favor > 0;
+      $("campoSaldoFavor").classList.toggle("oculto", !conSaldo);
+      $("saldoFavorEstado").textContent = usarSaldoCheck.checked ? `Usar ${fmtImporte(data.saldo_usado)}` : "No usar";
+      $("saldoFavorHelper").textContent = !conSaldo ? "" : usarSaldoCheck.checked
+        ? `Tiene ${fmtImporte(data.saldo_a_favor)} a favor. Se descuentan ${fmtImporte(data.saldo_usado)}: quedan por cobrar ${fmtImporte(data.a_cobrar)}.`
+        : `Tiene ${fmtImporte(data.saldo_a_favor)} a favor de cobros anteriores. Si no se usa, queda para otro cobro.`;
+
+      importeInput.value = escribirImporte(data.a_cobrar);
       actualizarAvisoParcial();
       return data;
     }
 
+    function importeIngresado() { return leerImporte(importeInput.value); }
+
+    function actualizarBotonGuardar() {
+      const importe = importeIngresado();
+      $("btnGuardarPago").textContent = cotizacionActual && importe > 0
+        ? `Registrar pago de ${fmtImporte(importe)}`
+        : cotizacionActual && cotizacionActual.a_cobrar < 0.005 ? "Registrar con saldo a favor" : "Registrar pago";
+    }
+
     function actualizarAvisoParcial() {
+      actualizarBotonGuardar();
+      $("errorImporte").textContent = "";
+      importeInput.closest(".field").classList.remove("has-error");
       if (!cotizacionActual) return;
-      const importe = parseFloat(importeInput.value) || 0;
-      const total = cotizacionActual.total;
-      const esParcial = importe > 0 && importe < total - 0.004;
-      campoObservacion.classList.toggle("oculto", !esParcial);
-      if (!esParcial) {
-        importeHelper.textContent = "Si cobrás menos del total, las cuotas se cubren de la más vieja a la más nueva y la última queda con saldo.";
-        importeHelper.classList.remove("aviso");
-        return;
-      }
-      // Simular el reparto (mismo criterio que el backend) para avisar el resultado
-      let disponible = importe - cotizacionActual.total_recargos;
-      if (disponible < 0) {
-        importeHelper.textContent = "El importe no alcanza a cubrir los recargos.";
-        importeHelper.classList.add("aviso");
-        return;
-      }
+      const importe = importeIngresado() || 0;
+      const aCobrar = cotizacionActual.a_cobrar;
+      const esParcial = importe < aCobrar - 0.004 && (importe > 0 || cotizacionActual.saldo_usado > 0);
+      const deMas = importe > aCobrar + 0.004;
+      campoObservacion.classList.toggle("oculto", !esParcial && !deMas);
+      importeHelper.classList.toggle("destacado", esParcial || deMas);
+      if (deMas) { importeHelper.textContent = `Se cobran ${fmtImporte(importe - aCobrar)} de más: quedan a favor del alumno en esta carrera para el próximo cobro.`; return; }
+      if (!esParcial) { importeHelper.textContent = AYUDA_IMPORTE; return; }
+      importeHelper.textContent = `Pago parcial: ${textoReparto(importe)}.`;
+    }
+
+    // Simula el reparto (mismo criterio que el servidor: primero el recargo de
+    // cada cuota que entra y después su saldo) para avisar el resultado.
+    function textoReparto(importe) {
+      let disponible = importe + (cotizacionActual.saldo_usado || 0);
       const completas = [], afuera = [];
-      let parcial = null;
+      let parcial = null, sinRecargo = null;
       cotizacionActual.items.forEach(i => {
+        if (sinRecargo) return;
         if (disponible <= 0) { afuera.push(i); return; }
+        if (disponible <= i.recargo) { sinRecargo = i; return; }
+        disponible -= i.recargo;
         const aplicado = Math.min(i.saldo, disponible);
         disponible -= aplicado;
         if (aplicado < i.saldo) parcial = { ...i, aplicado };
         else completas.push(i);
       });
+      if (sinRecargo) return `el importe no alcanza a cubrir el recargo de ${sinRecargo.descripcion} ${sinRecargo.anio} y parte de su cuota`;
       const partes = [];
-      if (completas.length) partes.push(`${completas.length} cuota${completas.length > 1 ? "s" : ""} completa${completas.length > 1 ? "s" : ""}`);
-      if (parcial) partes.push(`${parcial.descripcion} ${parcial.anio} queda con saldo ${fmtARS(parcial.saldo - parcial.aplicado)}`);
-      if (afuera.length) partes.push(`${afuera.length} no entra${afuera.length > 1 ? "n" : ""} en este pago`);
-      importeHelper.textContent = `Pago parcial: ${partes.join(" · ")}.`;
-      importeHelper.classList.add("aviso");
+      if (completas.length) partes.push(`${plural(completas.length, "cuota completa", "cuotas completas")}`);
+      if (parcial) partes.push(`${parcial.descripcion} ${parcial.anio} queda con saldo de ${fmtImporte(parcial.saldo - parcial.aplicado)}`);
+      if (afuera.length) partes.push(`${afuera.length === 1 ? "1 cuota no entra" : `${afuera.length} cuotas no entran`} en este pago`);
+      return partes.join(", ");
     }
 
     function actualizarCampoNro() {
@@ -741,40 +678,86 @@
       const pideNro = esCheque || desc.includes("transferencia");
       campoNro.classList.toggle("oculto", !pideNro);
       labelNro.textContent = esCheque ? "N.º de cheque" : "N.º de comprobante";
-      nroInput.placeholder = esCheque ? "Ej: 00045678" : "Ej: 000123456";
+      nroHelper.textContent = esCheque
+        ? "El número que figura en el cheque."
+        : "El número de la transferencia. Es distinto del número de recibo, que lo pone el sistema.";
     }
 
-    metodoSelect.addEventListener("change", actualizarCampoNro);
+    metodoSelect.addEventListener("change", () => {
+      actualizarCampoNro();
+      $("errorMetodo").textContent = "";
+      metodoSelect.closest(".field").classList.remove("has-error");
+    });
     recargoCheck.addEventListener("change", cotizar);
+    usarSaldoCheck.addEventListener("change", cotizar);
     importeInput.addEventListener("input", actualizarAvisoParcial);
+    importeInput.addEventListener("blur", () => {
+      const n = importeIngresado();
+      if (n > 0) importeInput.value = escribirImporte(n);
+    });
 
     btnPagar.addEventListener("click", async () => {
-      if (!btnPagar.classList.contains("activo")) return;
+      if (btnPagar.disabled) return;
       cobroForm.reset();
       mostrarError(formError, "");
+      $("errorMetodo").textContent = "";
+      $("errorImporte").textContent = "";
+      cobroForm.querySelectorAll(".has-error").forEach(c => c.classList.remove("has-error"));
       fechaPagoInput.max = hoyISO();
       fechaPagoInput.value = hoyISO();
       actualizarCampoNro();
       campoObservacion.classList.add("oculto");
-      modalPago.style.display = "flex";
+      const carrera = (alumnoSeleccionado.carreras || []).find(c => c.id_carrera === carreraSeleccionadaId);
+      $("pagoAlumno").textContent = `${alumnoSeleccionado.apellido}, ${alumnoSeleccionado.nombre}${carrera ? ` · ${carrera.descripcion}` : ""}`;
+      abrirModal(modalPago);
       await cotizar();
+      metodoSelect.focus();
     });
-    window.cerrarModalPago = function () { modalPago.style.display = "none"; };
-    modalPago.addEventListener("click", (e) => { if (e.target === modalPago) cerrarModalPago(); });
+
+    function errorDeCampo(idError, campo, msg) {
+      $(idError).textContent = msg;
+      campo.closest(".field").classList.add("has-error");
+      campo.focus();
+    }
 
     cobroForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       mostrarError(formError, "");
 
-      if (!metodoSelect.value) { mostrarError(formError, "Seleccioná un método de pago."); return; }
-      if (!cotizacionActual) { mostrarError(formError, "No se pudo calcular el importe."); return; }
-      const importe = parseFloat(importeInput.value);
-      if (!(importe > 0)) { mostrarError(formError, "Ingresá un importe mayor a $0."); return; }
-      if (importe > cotizacionActual.total + 0.004) { mostrarError(formError, `El importe no puede superar el total (${fmtARS(cotizacionActual.total)}).`); return; }
+      if (!cotizacionActual) { mostrarError(formError, "No se pudo calcular el importe. Cerrá y volvé a elegir las cuotas."); return; }
+      if (!metodoSelect.value) { errorDeCampo("errorMetodo", metodoSelect, "Elegí el método de pago."); return; }
+      const importe = importeIngresado() || 0;
+      const aCobrar = cotizacionActual.a_cobrar;
+      const usado = cotizacionActual.saldo_usado || 0;
+      if (importe < 0 || (!(importe > 0) && !(usado > 0))) { errorDeCampo("errorImporte", importeInput, "Escribí un importe mayor a $ 0,00."); return; }
+      if (!(importe > 0) && aCobrar > 0.004) { errorDeCampo("errorImporte", importeInput, "El saldo a favor no alcanza: escribí el importe que se cobra."); return; }
+      const deMas = importe > aCobrar + 0.004 ? importe - aCobrar : 0;
       if (fechaPagoInput.value && fechaPagoInput.value > hoyISO()) { mostrarError(formError, "La fecha de pago no puede ser futura."); return; }
 
+      // Paso de confirmación: un cobro solo se deshace anulándolo
+      const esParcial = importe < aCobrar - 0.004;
+      const cuotas = cotizacionActual.items.map(i => `${i.descripcion} ${i.anio}`).join(", ");
+      const lineas = [
+        `Alumno: ${$("pagoAlumno").textContent}`,
+        `Cuotas: ${cuotas}`,
+        `Método: ${metodoSelect.selectedOptions[0].textContent.trim()}`,
+        `Fecha de pago: ${fmtFecha(fechaPagoInput.value || hoyISO())}`,
+        `Importe: ${fmtImporte(importe)}`,
+      ];
+      if (usado > 0) lineas.push(`Se usa saldo a favor: ${fmtImporte(usado)}.`);
+      if (deMas > 0) lineas.push(`Quedan ${fmtImporte(deMas)} a favor del alumno para el próximo cobro.`);
+      if (esParcial) lineas.push(`Es un pago parcial: ${textoReparto(importe)}.`);
+      if (!recargoCheck.checked && cotizacionActual.recargo_posible > 0) {
+        lineas.push(`No se cobra el recargo de ${fmtImporte(cotizacionActual.recargo_posible)} que corresponde por atraso.`);
+      }
+      lineas.push("", "Una vez registrado, solo se puede deshacer anulando el pago.");
+      const confirmado = await showConfirm(lineas.join("\n"), "Confirmar el cobro", {
+        aceptar: importe > 0 ? `Registrar pago de ${fmtImporte(importe)}` : "Registrar con saldo a favor", peligro: false,
+      });
+      if (!confirmado) return;
+
       const btnGuardar = $("btnGuardarPago");
-      btnGuardar.disabled = true;
+      const liberar = botonOcupado(btnGuardar, "Registrando…");
       try {
         const resp = await authFetch(`${API_BASE}/ctacte/registrar-pago/`, {
           method: "POST",
@@ -786,6 +769,8 @@
             cuotas: cuotasSeleccionadas(),
             recargo: recargoCheck.checked,
             importe,
+            usar_saldo: usarSaldoCheck.checked && usado > 0,
+            dejar_a_favor: deMas > 0,
             fecha_pago: fechaPagoInput.value || null,
             nro_comprobante: campoNro.classList.contains("oculto") ? null : nroInput.value.trim(),
             observacion: observacionInput.value.trim() || null,
@@ -795,52 +780,126 @@
         const data = await leerJSON(resp);
         if (!resp.ok) {
           mostrarError(formError, data.error || "No se pudo registrar el pago.");
+          showAlert("No se pudo registrar. Revisá el aviso del formulario.", "error");
           return;
         }
 
-        showAlert(data.parcial ? "Pago parcial registrado. La cuota quedó con saldo pendiente." : "Pago registrado correctamente.", "success");
-        cerrarModalPago();
+        const numero = data.nro_recibo ? ` Recibo N.º ${recibo(data.nro_recibo)}.` : "";
+        const aFavor = data.saldo_a_favor_nuevo > 0 ? ` Quedaron ${fmtImporte(data.saldo_a_favor_nuevo)} a favor del alumno.` : "";
+        showAlert((data.parcial
+          ? `Listo. Pago parcial registrado: la cuota quedó con saldo.${numero}`
+          : `Listo. Pago de ${fmtImporte(data.importe_total)} registrado.${numero}`) + aFavor, "success");
+        cerrarModal(modalPago);
         await cargarMesesPendientes();
         cargarStatsHoy();
-        if (data.id_pago) window.open(`/cobros/comprobante/${data.id_pago}/`, "_blank");
+        if (data.id_pago) {
+          seleccionarPago(data.id_pago);
+          window.open(`/cobros/comprobante/${data.id_pago}/`, "_blank");
+        }
       } catch (err) {
         console.error("Error registrando pago:", err);
-        mostrarError(formError, "Error de conexión al guardar el pago.");
+        mostrarError(formError, "No hubo conexión con el servidor. Antes de reintentar, fijate en la cuenta del alumno si el pago quedó registrado.");
       } finally {
-        btnGuardar.disabled = false;
+        liberar();
+        actualizarBotonGuardar();
       }
     });
 
     // ===========================
-    // IMPRIMIR / ANULAR
+    // IMPRIMIR / ENVIAR / ANULAR
     // ===========================
     btnImprimir.addEventListener("click", () => {
       if (!pagoSeleccionado) return;
       window.open(`/cobros/comprobante/${pagoSeleccionado}/`, "_blank");
     });
 
-    btnAnular.addEventListener("click", async () => {
+    btnEnviar.addEventListener("click", e => {
       if (!pagoSeleccionado) return;
-      mostrarError($("anularError"), "");
-      $("motivoAnulacion").value = "";
-      $("anularResumen").textContent = `Pago #${pagoSeleccionado}…`;
-      modalAnular.style.display = "flex";
-      $("motivoAnulacion").focus();
-      const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/`);
-      if (resp && resp.ok) {
-        const p = await resp.json();
-        const cuotas = (p.detalles || []).map(d => `${d.mes_nombre} ${d.anio_pago}${d.concepto_nombre === "Recargo" ? " (recargo)" : ""}`).join(", ");
-        $("anularResumen").textContent = `Pago #${p.id_pago} por ${fmtARS(p.importe_total)} (${p.metodo}) — ${cuotas}.`;
+      e.stopPropagation();
+      const estabaOculto = menuEnviar.classList.contains("hidden");
+      menuEnviar.classList.toggle("hidden");
+      if (!estabaOculto) return;
+      // Se mide después de mostrarlo (con display:none el ancho da 0)
+      const rect = btnEnviar.getBoundingClientRect();
+      menuEnviar.style.left = `${Math.max(8, rect.right - menuEnviar.offsetWidth)}px`;
+      menuEnviar.style.top = `${rect.bottom + 4}px`;
+    });
+    document.addEventListener("click", e => {
+      if (!e.target.closest("#menuEnviar")) menuEnviar.classList.add("hidden");
+    });
+    menuEnviar.addEventListener("click", async e => {
+      const opcion = e.target.closest("button[data-canal]");
+      if (!opcion || !pagoSeleccionado) return;
+      menuEnviar.classList.add("hidden");
+      const canal = opcion.dataset.canal;
+      const nombre = `${alumnoSeleccionado.apellido}, ${alumnoSeleccionado.nombre}`;
+      if (canal === "correo") {
+        // Que se vea a qué dirección va antes de mandarlo (la base es real)
+        const correo = (alumnoSeleccionado.email || "").trim();
+        if (!correo) { showAlert(`${nombre} no tiene correo cargado. Cargalo en su ficha para mandarle el comprobante.`, "error"); return; }
+        const ok = await showConfirm(
+          `Se va a mandar el comprobante de ${nombre} a ${correo}.`,
+          "Enviar comprobante por correo", { aceptar: "Enviar correo", peligro: false });
+        if (!ok) return;
+      }
+      const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/enviar/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrftoken },
+        body: JSON.stringify({ canal }),
+      });
+      if (!resp) return;
+      const data = await leerJSON(resp);
+      if (!resp.ok) { showAlert(data.error || "No se pudo enviar el comprobante.", "error"); return; }
+      if (canal === "whatsapp") {
+        window.open(data.url, "_blank");
+        showAlert("Listo. Se abrió WhatsApp con el comprobante escrito: falta que lo envíes.", "info");
+      } else {
+        showAlert(`Listo. Comprobante enviado a ${data.destinatario}.`, "success");
       }
     });
-    window.cerrarModalAnular = function () { modalAnular.style.display = "none"; };
-    modalAnular.addEventListener("click", (e) => { if (e.target === modalAnular) cerrarModalAnular(); });
+
+    btnAnular.addEventListener("click", async () => {
+      if (!pagoSeleccionado) return;
+      const btn = $("btnConfirmarAnular");
+      mostrarError($("anularError"), "");
+      $("motivoAnulacion").value = "";
+      $("anularResumen").textContent = "Buscando el pago…";
+      btn.disabled = true;
+      abrirModal(modalAnular);
+      const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/`);
+      if (!resp || !resp.ok) {
+        $("anularResumen").textContent = "";
+        mostrarError($("anularError"), "No se pudo traer el pago. Cerrá y probá de nuevo.");
+        return;
+      }
+      const p = await resp.json();
+      const cuotas = (p.detalles || []).filter(d => d.concepto_nombre !== "Recargo")
+        .map(d => `${d.mes_nombre} ${d.anio_pago}`).join(", ");
+      const queEs = p.nro_recibo ? `el recibo N.º ${recibo(p.nro_recibo)}` : "el pago";
+      $("anularResumen").textContent =
+        `Vas a anular ${queEs} de ${fmtImporte(p.importe_total)} (${metodoTexto(p.metodo)}, ${fmtFecha(p.fecha_pago)}) de ${p.alumno_nombre}. `
+        + `Vuelve a quedar adeudado: ${cuotas || "—"}.`;
+      if (!p.puede_anular) {
+        mostrarError($("anularError"), p.motivo_no_anular || "Este pago no se puede anular.");
+        return;
+      }
+      btn.disabled = false;
+      $("motivoAnulacion").focus();
+    });
+
+    $("motivoAnulacion").addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); $("btnConfirmarAnular").click(); }
+    });
 
     $("btnConfirmarAnular").addEventListener("click", async () => {
       const motivo = $("motivoAnulacion").value.trim();
-      if (motivo.length < 3) { mostrarError($("anularError"), "Indicá el motivo de la anulación."); return; }
+      if (motivo.length < 3) {
+        mostrarError($("anularError"), "Escribí el motivo de la anulación.");
+        $("motivoAnulacion").focus();
+        return;
+      }
       const btn = $("btnConfirmarAnular");
-      btn.disabled = true;
+      const liberar = botonOcupado(btn, "Anulando…");
       try {
         const resp = await authFetch(`${API_BASE}/ctacte/pagos/${pagoSeleccionado}/anular/`, {
           method: "POST",
@@ -850,13 +909,15 @@
         if (!resp) return;
         const data = await leerJSON(resp);
         if (!resp.ok) { mostrarError($("anularError"), data.error || "No se pudo anular el pago."); return; }
-        cerrarModalAnular();
+        cerrarModal(modalAnular);
         pagoSeleccionado = null;
-        showAlert("Pago anulado. Las cuotas volvieron a quedar adeudadas.", "success");
+        const avisos = data.avisos || [];
+        if (avisos.length) showAlert(`Pago anulado. ${avisos.join(" ")}`, "warning");
+        else showAlert("Listo. Pago anulado: las cuotas volvieron a quedar adeudadas.", "success");
         await cargarMesesPendientes();
         cargarStatsHoy();
       } finally {
-        btn.disabled = false;
+        liberar();
       }
     });
 
@@ -874,13 +935,14 @@
         if (resp && resp.ok) {
           await seleccionarAlumno(await resp.json());
           if (carreraIdUrl) {
-            const chip = carreraChipsWrap.querySelector(`.cobro2-carrera-chip[data-id="${carreraIdUrl}"]`);
-            if (chip) chip.click();
+            const tab = carreraTabs.querySelector(`button[data-id="${carreraIdUrl}"]`);
+            if (tab) tab.click();
           }
           return;
         }
       }
       cargarUltimosCobros();
+      buscadorAlumno.focus();
     }
     init();
   });

@@ -3,344 +3,144 @@
 {% block title %}Cobros{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/alumnos.css' %}?v=3">
-<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="cobros-page">
 
-    <div class="form-header">
-        <h1>Cobros</h1>
-        <div class="export-buttons" style="display:flex; gap:0.5rem;">
-            <button type="button" id="btnExportarCsv" class="btn-secundario">
-                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">download</span>
-                Exportar CSV
-            </button>
-            <a href="{% url 'cobros_front:cobros' %}" class="button-predeterminado">
-                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">add</span>
-                Nuevo Cobro
-            </a>
-        </div>
+  <header class="page-header">
+    <div>
+      <h1>Cobros</h1>
+      <p class="contexto">Todos los pagos registrados. Un pago no se borra: se anula desde la cuenta del alumno.</p>
+    </div>
+    <div class="acciones">
+      <button type="button" id="btnMetodos" class="btn btn-ghost oculto">
+        <span class="material-icons">tune</span> Métodos de pago
+      </button>
+      <button type="button" id="btnExportarCsv" class="btn btn-secondary">
+        <span class="material-icons">download</span> Exportar
+      </button>
+      <a href="{% url 'cobros_front:cobros' %}" class="btn btn-primary">
+        <span class="material-icons">add</span> Nuevo cobro
+      </a>
+    </div>
+  </header>
+
+  {% include "cobros/_nav.html" with activa="listado" %}
+
+  <!-- Meses del año sin cuotas generadas / tarea automática detenida -->
+  <div class="aviso aviso-aviso cobros-aviso-cuotas" id="avisoCuotas" hidden>
+    <span id="avisoCuotasTexto"></span>
+    <button type="button" class="btn btn-secondary btn-sm aviso-accion" id="btnRevisarCuotas">Revisar</button>
+  </div>
+
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
+        <label for="buscadorCobro">Buscar</label>
+        <input type="search" id="buscadorCobro" class="form-control" placeholder="Alumno, DNI, recibo o comprobante">
+      </div>
+      <div class="field">
+        <label for="filtroMetodo">Método</label>
+        <select id="filtroMetodo" class="form-control"><option value="">Todos</option></select>
+      </div>
+      <div class="field">
+        <label for="filtroCarrera">Carrera</label>
+        <select id="filtroCarrera" class="form-control"><option value="">Todas</option></select>
+      </div>
+      <div class="field">
+        <label for="filtroCobrador">Cobrado por</label>
+        <select id="filtroCobrador" class="form-control"><option value="">Todos</option></select>
+      </div>
+      <div class="field">
+        <label for="filtroDesde">Desde</label>
+        <input type="date" id="filtroDesde" class="form-control">
+      </div>
+      <div class="field">
+        <label for="filtroHasta">Hasta</label>
+        <input type="date" id="filtroHasta" class="form-control">
+      </div>
+      <label class="check"><input type="checkbox" id="incluirAnulados"> Incluir anulados</label>
+      <button type="button" id="btnLimpiar" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
 
-    <div class="filter-container listado-cobros-filtros">
-        <div>
-            <label for="buscadorCobro">Buscar</label>
-            <input type="text" id="buscadorCobro" class="form-control" placeholder="Alumno, DNI o N.º de comprobante">
-        </div>
-        <div>
-            <label for="filtroMetodo">Método de pago</label>
-            <select id="filtroMetodo" class="form-select filtro">
-                <option value="">Todos</option>
-            </select>
-        </div>
-        <div>
-            <label for="filtroCarrera">Carrera</label>
-            <select id="filtroCarrera" class="form-select filtro">
-                <option value="">Todas</option>
-            </select>
-        </div>
-        <div>
-            <label for="filtroDesde">Desde</label>
-            <input type="date" id="filtroDesde" class="form-control">
-        </div>
-        <div>
-            <label for="filtroHasta">Hasta</label>
-            <input type="date" id="filtroHasta" class="form-control">
-        </div>
-        <label class="listado-cobros-check">
-            <input type="checkbox" id="incluirAnulados"> Incluir anulados
-        </label>
-    </div>
-
-    <div class="listado-cobros-resumen" id="resumenCobros"></div>
+    <div class="cobros-resumen" id="resumenCobros"></div>
 
     <table id="tablaCobros" data-orden="manual">
-        <thead>
-            <tr>
-                <th style="width:48px;"></th>
-                <th data-sort="alumno">Alumno</th>
-                <th data-sort="metodo">Método</th>
-                <th>Cuotas</th>
-                <th data-sort="importe">Importe</th>
-                <th data-sort="fecha">Fecha</th>
-                <th class="acciones-col">Acciones</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
+      <thead>
+        <tr>
+          <th data-sort="recibo">Recibo</th>
+          <th data-sort="fecha">Fecha</th>
+          <th data-sort="alumno">Alumno</th>
+          <th>Carrera</th>
+          <th>Cuotas</th>
+          <th data-sort="metodo">Método</th>
+          <th data-sort="cobrador">Cobrado por</th>
+          <th data-sort="importe" class="num">Importe</th>
+          <th class="num">Acciones</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
     </table>
     <div id="paginador"></div>
+  </section>
+</div>
 
+<!-- Menú de acciones de fila -->
+<div id="menuCobro" class="dropdown-menu hidden">
+  <button type="button" data-accion="comprobante"><span class="material-icons">print</span> Ver comprobante</button>
+  <button type="button" data-accion="cuenta"><span class="material-icons">payments</span> Ir a la cuenta del alumno</button>
+  <button type="button" data-accion="ficha"><span class="material-icons">person</span> Ver ficha del alumno</button>
+</div>
+
+<!-- ===== MODAL: cuotas del año ===== -->
+<div id="modalCuotas" class="modal">
+  <div class="modal-content con-partes">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalCuotasTitulo">Cuotas del año</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalCuotas" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="helper" id="modalCuotasAyuda"></p>
+      <ul class="cobros-lista" id="listaMeses"></ul>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalCuotas">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: métodos de pago (solo administradores) ===== -->
+<div id="modalMetodos" class="modal">
+  <div class="modal-content con-partes angosto">
+    <div class="modal-header">
+      <h2 class="modal-title">Métodos de pago</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalMetodos" title="Cerrar" aria-label="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="aviso aviso-error cobros-form-error" id="metodosError" hidden></div>
+      <p class="helper">Un método dado de baja deja de ofrecerse al cobrar. Los pagos ya hechos lo conservan.</p>
+      <ul class="cobros-lista" id="listaMetodos"></ul>
+      <form class="cobros-metodo-nuevo" id="formMetodo" novalidate>
+        <div class="field">
+          <label for="nuevoMetodo">Nuevo método</label>
+          <input type="text" id="nuevoMetodo" class="form-control" maxlength="30">
+        </div>
+        <button type="submit" class="btn btn-primary" id="btnAgregarMetodo">Agregar método</button>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalMetodos">Cerrar</button>
+    </div>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-// Listado de cobros. Desde 2026-09-29 pagina, filtra y ordena en el backend
-// (antes traía solo los últimos 200 de 26.248 cobros y filtraba en memoria).
-document.addEventListener("DOMContentLoaded", () => {
-  if (!getToken()) { logout(); return; }
-
-  const API = "http://127.0.0.1:8000";
-  const tbody = document.querySelector("#tablaCobros tbody");
-
-  const filtros = { search: "", metodo: "", carrera: "", fecha_desde: "", fecha_hasta: "", incluir_anulados: "" };
-  let ordering = "";
-
-  function esc(t) {
-    const d = document.createElement("div");
-    d.textContent = t ?? "";
-    return d.innerHTML;
-  }
-  function fmtARS(n) {
-    return "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
-  }
-
-  // ===========================
-  // AVATAR / CHIP MÉTODO
-  // ===========================
-  const AVATAR_COLORS = [
-    ["#e0f2fe","#0369a1"], ["#dcfce7","#16a34a"], ["#ede9fe","#7c3aed"],
-    ["#fef3c7","#d97706"], ["#fce7f3","#db2777"], ["#fee2e2","#dc2626"],
-    ["#f0fdf4","#15803d"], ["#eff6ff","#1d4ed8"],
-  ];
-  function renderAvatar(nombre) {
-    let h = 0;
-    const t = (nombre || "").toLowerCase();
-    for (let i = 0; i < t.length; i++) h = t.charCodeAt(i) + ((h << 5) - h);
-    const [bg, color] = AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
-    const partes = (nombre || "").trim().split(/[\s,]+/).filter(Boolean);
-    const ini = ((partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "")).toUpperCase();
-    return `<div class="listado-cobros-avatar" style="background:${bg};color:${color};">${esc(ini || "?")}</div>`;
-  }
-  function metodoClase(desc) {
-    const d = (desc || "").toLowerCase();
-    if (d.includes("efectivo")) return "efectivo";
-    if (d.includes("transferencia")) return "transferencia";
-    if (d.includes("cheque")) return "cheque";
-    return "otro";
-  }
-
-  // ===========================
-  // PAGINADOR (server-side) + ORDEN (server-side)
-  // ===========================
-  const pager = crearPaginador(document.getElementById("paginador"), {
-    porPagina: 20, etiqueta: "cobros", claveStorage: "cobros", onChange: () => cargarCobros(),
-  });
-  const CAMPO_ORDEN = { alumno: "alumno", metodo: "metodo", importe: "importe", fecha: "fecha" };
-  habilitarOrden(document.getElementById("tablaCobros"), {
-    onOrden: (campo, asc) => {
-      ordering = (asc ? "" : "-") + CAMPO_ORDEN[campo];
-      pager.irA(1);
-      cargarCobros();
-    },
-  });
-
-  function construirParams() {
-    const p = new URLSearchParams();
-    Object.entries(filtros).forEach(([k, v]) => { if (v) p.set(k, v); });
-    if (ordering) p.set("ordering", ordering);
-    return p;
-  }
-
-  // ===========================
-  // FILTROS
-  // ===========================
-  async function cargarFiltros() {
-    const [rMetodos, rCarreras] = await Promise.all([
-      authFetch(`${API}/ctacte/metodos-pagos/`),
-      authFetch(`${API}/api/carreras/`),
-    ]);
-    if (rMetodos && rMetodos.ok) {
-      const sel = document.getElementById("filtroMetodo");
-      (await rMetodos.json()).forEach(m => sel.add(new Option(m.descripcion, m.id_metodo_pago)));
-    }
-    if (rCarreras && rCarreras.ok) {
-      const sel = document.getElementById("filtroCarrera");
-      (await rCarreras.json()).forEach(c => sel.add(new Option(c.descripcion, c.id_carrera)));
-    }
-  }
-
-  // ===========================
-  // CARGAR COBROS
-  // ===========================
-  async function cargarCobros() {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando...</td></tr>`;
-    const p = construirParams();
-    p.set("limit", pager.porPagina);
-    p.set("offset", pager.offset);
-
-    const resp = await authFetch(`${API}/ctacte/pagos/?${p}`);
-    if (!resp) return;
-    if (!resp.ok) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--color-danger);">No se pudieron cargar los cobros.</td></tr>`;
-      return;
-    }
-    const data = await resp.json();
-    pager.setTotal(data.total || 0);
-    document.getElementById("resumenCobros").innerHTML = data.total
-      ? `<strong>${Number(data.total).toLocaleString("es-AR")}</strong> cobro${data.total === 1 ? "" : "s"} · total recaudado <strong>${fmtARS(data.importe_total)}</strong>${filtros.incluir_anulados ? " (sin contar anulados)" : ""}`
-      : "";
-    renderTabla(data.resultados || []);
-  }
-
-  function renderTabla(pagos) {
-    if (!pagos.length) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="7" style="text-align:center;padding:3rem;color:var(--text-muted);">
-            <span class="material-icons" style="font-size:2.5rem;display:block;margin-bottom:0.5rem;opacity:0.4;">payments</span>
-            Sin cobros para este filtro.
-          </td>
-        </tr>`;
-      return;
-    }
-    tbody.innerHTML = pagos.map(pago => {
-      const fecha = pago.fecha_pago
-        ? new Date(pago.fecha_pago).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })
-        : "—";
-      const cuotas = (pago.detalles || []).filter(d => d.concepto_nombre !== "Recargo");
-      const tieneRecargo = (pago.detalles || []).some(d => d.concepto_nombre === "Recargo");
-      const texto = cuotas.map(d => `${d.mes_nombre} ${d.anio_pago}`).join(", ");
-      const cuotasCell = cuotas.length > 2
-        ? `<span title="${esc(texto)}">${cuotas.length} cuotas <span class="listado-cobros-sub">(${esc(cuotas[0].mes_nombre)} ${cuotas[0].anio_pago} – ${esc(cuotas[cuotas.length - 1].mes_nombre)} ${cuotas[cuotas.length - 1].anio_pago})</span></span>`
-        : `<span class="listado-cobros-sub">${esc(texto) || "—"}</span>`;
-      const extra = [
-        tieneRecargo ? '<span class="cobro2-chip estado-pendiente">+ recargo</span>' : "",
-        pago.nro_comprobante ? `<span class="listado-cobros-sub">N.º ${esc(pago.nro_comprobante)}</span>` : "",
-      ].join(" ");
-      const anulado = pago.anulado
-        ? `<span class="cobro2-chip metodo-pendiente" title="${esc(pago.motivo_anulacion || "")}">Anulado</span>`
-        : "";
-      return `
-        <tr class="${pago.anulado ? "cobro-anulado" : ""}" data-alumno="${pago.id_alumno || ""}">
-          <td style="padding-right:0;width:48px;">${renderAvatar(pago.alumno_nombre)}</td>
-          <td>${esc(pago.alumno_nombre || "—")} ${anulado}</td>
-          <td><span class="cobro2-chip metodo-${metodoClase(pago.metodo)}">${esc(pago.metodo || "—")}</span></td>
-          <td>${cuotasCell} ${extra}</td>
-          <td data-sort-value="${pago.importe_total}"><span class="listado-cobros-importe">${fmtARS(pago.importe_total)}</span></td>
-          <td class="listado-cobros-sub">${fecha}</td>
-          <td class="acciones-col">
-            <button class="btn-menu-alumno btn-menu-cobro" data-id="${pago.id_pago}" title="Acciones">⋮</button>
-            <div class="dropdown-menu-alumno dropdown-menu-cobro hidden" data-id="${pago.id_pago}">
-              <button class="menu-item-alumno btn-ver-comprobante" data-id="${pago.id_pago}">
-                <span class="material-icons">print</span> Ver comprobante
-              </button>
-              <button class="menu-item-alumno btn-ir-cobros" data-alumno="${pago.id_alumno || ""}">
-                <span class="material-icons">payments</span> Ir a la cuenta del alumno
-              </button>
-            </div>
-          </td>
-        </tr>`;
-    }).join("");
-  }
-
-  // ===========================
-  // CLICK EN FILA → ficha del alumno
-  // ===========================
-  document.addEventListener("click", e => {
-    const fila = e.target.closest("#tablaCobros tbody tr");
-    if (!fila || !fila.dataset.alumno) return;
-    if (e.target.closest(".btn-menu-cobro") || e.target.closest(".dropdown-menu-cobro")) return;
-    window.location.href = `/alumnos/${fila.dataset.alumno}/`;
-  });
-
-  // ===========================
-  // MENÚ ⋮
-  // ===========================
-  function cerrarMenus() {
-    document.querySelectorAll(".dropdown-menu-cobro").forEach(m => m.classList.add("hidden"));
-  }
-  document.addEventListener("click", e => {
-    if (!e.target.closest(".btn-menu-cobro") && !e.target.closest(".dropdown-menu-cobro")) cerrarMenus();
-  });
-  document.addEventListener("click", e => {
-    const btn = e.target.closest(".btn-menu-cobro");
-    if (!btn) return;
-    e.stopPropagation();
-    const dropdown = document.querySelector(`.dropdown-menu-cobro[data-id="${btn.dataset.id}"]`);
-    const estabaOculto = dropdown.classList.contains("hidden");
-    cerrarMenus();
-    if (!estabaOculto) return;
-
-    // Sacar "hidden" ANTES de medir: con display:none offsetWidth da 0
-    // (mismo bug que se corrigió en Alumnos en la Sesión 15).
-    dropdown.classList.remove("hidden");
-    const rect = btn.getBoundingClientRect();
-    let left = rect.right - dropdown.offsetWidth;
-    let top = rect.bottom + 4;
-    if (left + dropdown.offsetWidth > window.innerWidth - 8) left = window.innerWidth - dropdown.offsetWidth - 8;
-    if (top + dropdown.offsetHeight > window.innerHeight - 8) top = rect.top - dropdown.offsetHeight - 4;
-    dropdown.style.left = `${Math.max(8, left)}px`;
-    dropdown.style.top = `${top}px`;
-  });
-  document.addEventListener("click", e => {
-    const btn = e.target.closest(".btn-ver-comprobante");
-    if (!btn) return;
-    cerrarMenus();
-    window.open(`/cobros/comprobante/${btn.dataset.id}/`, "_blank");
-  });
-  document.addEventListener("click", e => {
-    const btn = e.target.closest(".btn-ir-cobros");
-    if (!btn) return;
-    cerrarMenus();
-    if (btn.dataset.alumno) window.location.href = `/cobros/cobros/?alumno=${btn.dataset.alumno}`;
-  });
-
-  // ===========================
-  // EVENTOS FILTROS
-  // ===========================
-  function aplicarFiltros() { pager.irA(1); cargarCobros(); }
-
-  let timer;
-  document.getElementById("buscadorCobro").addEventListener("input", e => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { filtros.search = e.target.value.trim(); aplicarFiltros(); }, 350);
-  });
-  document.getElementById("filtroMetodo").addEventListener("change", e => { filtros.metodo = e.target.value; aplicarFiltros(); });
-  document.getElementById("filtroCarrera").addEventListener("change", e => { filtros.carrera = e.target.value; aplicarFiltros(); });
-  document.getElementById("incluirAnulados").addEventListener("change", e => { filtros.incluir_anulados = e.target.checked ? "1" : ""; aplicarFiltros(); });
-  ["filtroDesde", "filtroHasta"].forEach(id => {
-    document.getElementById(id).addEventListener("change", () => {
-      const desde = document.getElementById("filtroDesde").value;
-      const hasta = document.getElementById("filtroHasta").value;
-      if (desde && hasta && desde > hasta) { showAlert("La fecha 'Desde' no puede ser posterior a 'Hasta'.", "warning"); return; }
-      filtros.fecha_desde = desde;
-      filtros.fecha_hasta = hasta;
-      aplicarFiltros();
-    });
-  });
-
-  // ===========================
-  // EXPORTAR CSV (todos los cobros filtrados, generado en el backend)
-  // ===========================
-  document.getElementById("btnExportarCsv").addEventListener("click", async () => {
-    const btn = document.getElementById("btnExportarCsv");
-    const original = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
-    try {
-      const p = construirParams();
-      p.set("formato", "csv");
-      const resp = await authFetch(`${API}/ctacte/pagos/?${p}`);
-      if (!resp || !resp.ok) { showAlert("No se pudo generar el CSV.", "error"); return; }
-      const blob = await resp.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `cobros_${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(a.href);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = original;
-    }
-  });
-
-  cargarFiltros();
-  cargarCobros();
-});
-</script>
+<script src="{% static 'shared/js/cobros_listado.js' %}?v=2"></script>
 {% endblock %}

@@ -1,0 +1,105 @@
+{% extends "shared/base.html" %}
+{% load static %}
+{% block title %}Caja del día{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=4">
+{% endblock %}
+
+{% block content %}
+<div class="cobros-page">
+
+  <header class="page-header">
+    <div>
+      <h1>Caja del día</h1>
+      <p class="contexto">Lo que se cobró en un día, por método de pago y por persona.</p>
+    </div>
+    <div class="acciones no-imprimir">
+      <button type="button" id="btnImprimir" class="btn btn-primary">
+        <span class="material-icons">print</span> Imprimir caja
+      </button>
+    </div>
+  </header>
+
+  {% include "cobros/_nav.html" with activa="caja" %}
+
+  <p class="cobros-solo-impresion" id="encabezadoImpresion"></p>
+
+  <section class="card cobros-bloque cobros-filtros-sueltos no-imprimir">
+    <div class="filtros">
+      <div class="field">
+        <label for="fecha">Día</label>
+        <input type="date" id="fecha" class="form-control">
+      </div>
+      <div class="field">
+        <label for="cobrador">Cobrado por</label>
+        <select id="cobrador" class="form-control"><option value="">Todos</option></select>
+      </div>
+      <button type="button" id="btnHoy" class="btn btn-ghost filtros-fin">Ver hoy</button>
+    </div>
+  </section>
+
+  <div id="estado"></div>
+
+  <div id="cajaContenido" class="oculto">
+    <div class="kpi-fila">
+      <div class="kpi-card">
+        <p class="etiqueta">Cobros</p>
+        <p class="numero" id="kpiCantidad">—</p>
+        <p class="contexto" id="kpiCantidadContexto"></p>
+      </div>
+      <div class="kpi-card">
+        <p class="etiqueta">Total recaudado</p>
+        <p class="numero" id="kpiTotal">—</p>
+        <p class="contexto">Sin contar pagos anulados</p>
+      </div>
+      <div class="kpi-card">
+        <p class="etiqueta">Anulaciones del día</p>
+        <p class="numero" id="kpiAnulaciones">—</p>
+        <p class="contexto" id="kpiAnulacionesContexto"></p>
+      </div>
+    </div>
+
+    <div class="cobros-caja-grupos">
+      <section class="card">
+        <h2 class="cobros-caja-titulo">Por método de pago</h2>
+        <table data-no-ordenar>
+          <thead><tr><th>Método</th><th class="num">Cobros</th><th class="num">Total</th></tr></thead>
+          <tbody id="porMetodo"></tbody>
+        </table>
+      </section>
+      <section class="card">
+        <h2 class="cobros-caja-titulo">Por persona</h2>
+        <table data-no-ordenar>
+          <thead><tr><th>Cobrado por</th><th class="num">Cobros</th><th class="num">Total</th></tr></thead>
+          <tbody id="porCobrador"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="card cobros-bloque">
+      <h2 class="cobros-caja-titulo">Cobros del día</h2>
+      <table data-no-ordenar>
+        <thead>
+          <tr>
+            <th>Hora</th><th>Recibo</th><th>Alumno</th><th>Método</th><th>Cobrado por</th><th class="num">Importe</th>
+          </tr>
+        </thead>
+        <tbody id="pagos"></tbody>
+      </table>
+    </section>
+
+    <section class="card oculto" id="bloqueAnulaciones">
+      <h2 class="cobros-caja-titulo">Anulaciones hechas este día</h2>
+      <table data-no-ordenar>
+        <thead><tr><th>Recibo</th><th>Alumno</th><th>Motivo</th><th>Anulado por</th><th class="num">Importe</th></tr></thead>
+        <tbody id="anulaciones"></tbody>
+      </table>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'shared/js/cobros_caja.js' %}?v=3"></script>
+{% endblock %}

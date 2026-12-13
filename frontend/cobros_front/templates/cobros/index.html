@@ -1,211 +1,239 @@
 {% extends "shared/base.html" %}
 {% load static %}
-{% block title %}Nuevo Cobro | SiGeCo{% endblock %}
+{% block title %}Nuevo cobro{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/cobros.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
-<div class="cobro2-page">
+<div class="cobros-page">
 
-  <div class="form-header">
-    <h1>Nuevo Cobro</h1>
-    <a href="{% url 'cobros_front:listado_cobros' %}" class="btn-secundario">← Ver listado completo</a>
+  <header class="page-header">
+    <div>
+      <h1>Nuevo cobro</h1>
+      <p class="contexto">Buscá al alumno, marcá las cuotas y registrá el pago.</p>
+    </div>
+  </header>
+
+  {% include "cobros/_nav.html" with activa="nuevo" %}
+
+  <!-- Indicadores del día -->
+  <div class="kpi-fila">
+    <a class="kpi-card" href="{% url 'cobros_front:caja' %}">
+      <p class="etiqueta">Cobros de hoy</p>
+      <p class="numero" id="statCantidadHoy">—</p>
+      <p class="contexto">Ver la caja del día</p>
+    </a>
+    <a class="kpi-card" href="{% url 'cobros_front:caja' %}">
+      <p class="etiqueta">Recaudado hoy</p>
+      <p class="numero" id="statRecaudadoHoy">—</p>
+      <p class="contexto">Sin contar pagos anulados</p>
+    </a>
+    <a class="kpi-card" href="{% url 'cobros_front:deudores' %}?solo_vencidas=1">
+      <p class="etiqueta">Con deuda vencida</p>
+      <p class="numero atencion" id="statDeudoresVencidos">—</p>
+      <p class="contexto">Alumnos con alguna cuota vencida</p>
+    </a>
+    <a class="kpi-card" href="{% url 'cobros_front:deudores' %}">
+      <p class="etiqueta">Solo cuotas sin vencer</p>
+      <p class="numero" id="statDeudoresAlDia">—</p>
+      <p class="contexto">Alumnos que todavía están en término</p>
+    </a>
   </div>
 
-  <!-- ===== STATS DE HOY + ACCESO RÁPIDO A DEUDORES ===== -->
-  <div class="cobro2-stats-row">
-    <div class="cobro2-stat-tile">
-      <span class="material-icons icon-primary">payments</span>
-      <div>
-        <p class="valor" id="statCantidadHoy">—</p>
-        <p class="label">Cobros hoy</p>
+  <section class="card">
+
+    <!-- Buscador de alumno (punto de entrada) -->
+    <div class="cobros-buscar" id="bloqueBuscar">
+      <div class="field cobros-buscar-campo">
+        <label for="buscadorAlumno">Alumno</label>
+        <input type="search" id="buscadorAlumno" class="form-control" autocomplete="off"
+               placeholder="Apellido, nombre o DNI">
+        <div id="alumnoResultados" class="suggestions-box oculto"></div>
+        <span class="helper">Busca entre todos los alumnos, también los dados de baja y egresados.</span>
       </div>
     </div>
-    <div class="cobro2-stat-tile">
-      <span class="material-icons icon-success">savings</span>
-      <div>
-        <p class="valor" id="statRecaudadoHoy">—</p>
-        <p class="label">Recaudado hoy</p>
+
+    <!-- Alumno elegido -->
+    <div class="cobros-alumno oculto" id="bloqueAlumno">
+      <div class="cobros-alumno-datos">
+        <h2 id="alumnoNombre"></h2>
+        <p id="alumnoDatos" class="dato-secundario"></p>
+      </div>
+      <div class="cobros-alumno-acciones">
+        <a class="btn btn-secondary" id="btnEstadoCuenta" target="_blank" rel="noopener">
+          <span class="material-icons">description</span> Estado de cuenta
+        </a>
+        <button type="button" class="btn btn-ghost" id="btnCerrarAlumno">Cambiar alumno</button>
       </div>
     </div>
-    <button type="button" id="chipDeudores" class="cobro2-chip-deudores">
-      <span class="material-icons">warning</span>
-      <span><strong id="statDeudores">—</strong> alumnos con cuotas pendientes</span>
-      <span class="material-icons arrow">chevron_right</span>
-    </button>
-  </div>
 
-  <div class="cobro2-layout">
-
-    <!-- ===== TOOLBAR (solo con un alumno abierto) ===== -->
-    <div class="cobro2-toolbar oculto" id="toolbar">
-      <button type="button" id="btnPagar" class="cobro2-toolbar-btn variante-pagar">
-        <span class="material-icons">payments</span> Pagar
-      </button>
-      <button type="button" id="btnImprimir" class="cobro2-toolbar-btn variante-imprimir">
-        <span class="material-icons">print</span> Imprimir
-      </button>
-      <button type="button" id="btnAnular" class="cobro2-toolbar-btn variante-eliminar">
-        <span class="material-icons">block</span> Anular
-      </button>
+    <!-- Estado inicial: últimos cobros -->
+    <div id="vistaInicio">
+      <h3 class="fieldset-title cobros-subtitulo">Últimos cobros registrados</h3>
+      <table id="tablaUltimos" data-no-ordenar>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Alumno</th>
+            <th>Carrera</th>
+            <th>Método</th>
+            <th class="num">Importe</th>
+          </tr>
+        </thead>
+        <tbody id="ultimosCobros"></tbody>
+      </table>
     </div>
 
-    <!-- ===== CARD PRINCIPAL ===== -->
-    <div class="cobro2-card">
-      <div class="cobro2-card-header">
-        <h2 id="cardHeaderTitulo">BUSCAR ALUMNO</h2>
-        <button type="button" id="btnSeleccionarAdeudadas" class="cobro2-link-btn oculto">Seleccionar adeudadas</button>
-      </div>
-
-      <div class="cobro2-body">
-
-        <!-- Switcher de alumno (siempre visible, es el punto de entrada) -->
-        <div class="cobro2-switcher-wrap">
-          <button type="button" id="alumnoSwitcher" class="cobro2-switcher sin-seleccion">
-            <div id="alumnoAvatar" class="cobro2-switcher-avatar">
-              <span class="material-icons" style="font-size:20px;">search</span>
-            </div>
-            <div class="cobro2-switcher-info">
-              <p id="alumnoNombre" class="cobro2-switcher-nombre">Buscar alumno...</p>
-              <p id="alumnoCarrera" class="cobro2-switcher-carrera">Nombre, apellido o documento</p>
-            </div>
-            <span class="material-icons chevron">expand_more</span>
+    <!-- Con alumno: su cuenta -->
+    <div id="vistaAlumno" class="oculto">
+      <div class="cobros-barra">
+        <div class="cobros-barra-izq">
+          <div id="carreraTabs" class="tabs-pill oculto" aria-label="Carrera"></div>
+          <div id="yearTabs" class="tabs-pill" aria-label="Año"></div>
+          <span id="resumenDeuda" class="chip"></span>
+        </div>
+        <div class="cobros-barra-der">
+          <button type="button" id="btnImprimir" class="btn btn-secondary" disabled>
+            <span class="material-icons">print</span> Imprimir comprobante
           </button>
-          <button type="button" id="btnCerrarAlumno" class="cobro2-switcher-cerrar oculto" title="Volver al inicio">
-            <span class="material-icons">close</span>
+          <button type="button" id="btnEnviar" class="btn btn-secondary" disabled>
+            <span class="material-icons">send</span> Enviar comprobante
           </button>
-
-          <div id="alumnoDropdown" class="cobro2-dropdown" style="display:none;">
-            <div class="cobro2-dropdown-search">
-              <input type="text" id="buscadorAlumno" placeholder="Buscar alumno..." autocomplete="off">
-            </div>
-            <div id="alumnoResultados"></div>
-          </div>
+          <button type="button" id="btnAnular" class="btn btn-danger-soft" disabled>
+            <span class="material-icons">block</span> Anular pago
+          </button>
+          <button type="button" id="btnPagar" class="btn btn-primary" disabled>
+            <span class="material-icons">payments</span> <span id="btnPagarTexto">Pagar</span>
+          </button>
         </div>
-
-        <!-- Selector de carrera (solo si el alumno cursa más de una) -->
-        <div id="carreraChips" class="cobro2-carrera-chips oculto"></div>
-
-        <!-- ===== ESTADO INICIAL: últimos cobros (sin alumno elegido) ===== -->
-        <div id="vistaInicio">
-          <div id="panelUltimos">
-            <p class="cobro2-subtitulo">Últimos cobros registrados</p>
-            <div id="ultimosCobros" class="cobro2-ultimos-list">
-              <div class="cobro2-ultimos-loading">Cargando…</div>
-            </div>
-          </div>
-
-          <!-- Deudores: se abre desde el acceso "N alumnos con cuotas pendientes" -->
-          <div id="panelDeudores" class="oculto">
-            <div class="cobro2-deudores-header">
-              <p class="cobro2-subtitulo">Alumnos con cuotas pendientes <span class="cobro2-subtitulo-nota">(de mayor a menor deuda)</span></p>
-              <button type="button" id="btnVolverUltimos" class="cobro2-link-btn">← Últimos cobros</button>
-            </div>
-            <input type="text" id="buscadorDeudores" class="cobro2-deudores-buscar" placeholder="Filtrar por nombre, apellido o DNI…" autocomplete="off">
-            <div id="listaDeudores" class="cobro2-ultimos-list"></div>
-            <div id="paginadorDeudores"></div>
-          </div>
-        </div>
-
-        <!-- ===== ESTADO CON ALUMNO: tabs de año + cuotas ===== -->
-        <div id="vistaAlumno" class="oculto">
-          <div class="cobro2-year-row">
-            <div id="yearTabs" class="cobro2-year-tabs"></div>
-            <span id="pendienteBadge" class="cobro2-badge"></span>
-          </div>
-
-          <div class="cobro2-col-headers">
-            <div></div>
-            <div>Cuota</div>
-            <div>Método</div>
-            <div class="col-importe">Importe</div>
-          </div>
-
-          <div id="cuotasRows" class="cobro2-rows"></div>
-        </div>
-
       </div>
+
+      <p class="cobros-ayuda">
+        Las cuotas se pagan en orden, de la más vieja a la más nueva. Para imprimir, enviar o anular un pago,
+        hacé clic en una cuota ya pagada.
+        <button type="button" id="btnSeleccionarAdeudadas" class="btn btn-ghost btn-sm">Marcar todas las adeudadas</button>
+      </p>
+
+      <table id="tablaCuotas" data-no-ordenar>
+        <thead>
+          <tr>
+            <th class="col-check"></th>
+            <th>Cuota</th>
+            <th>Vencimiento</th>
+            <th>Estado</th>
+            <th class="num">Importe</th>
+            <th class="num">Pagado</th>
+            <th class="num">Saldo</th>
+          </tr>
+        </thead>
+        <tbody id="cuotasRows"></tbody>
+      </table>
     </div>
 
-  </div>
+  </section>
+</div>
+
+<!-- Menú "Enviar comprobante" -->
+<div id="menuEnviar" class="dropdown-menu hidden">
+  <button type="button" data-canal="correo"><span class="material-icons">mail</span> Por correo</button>
+  <button type="button" data-canal="whatsapp"><span class="material-icons">chat</span> Por WhatsApp</button>
 </div>
 
 <!-- ===== MODAL: Registrar pago ===== -->
 <div id="modalPago" class="modal">
-  <div class="modal-content" style="max-width: 520px;">
-    <div class="modal-header">
-      <div class="modal-title">Registrar pago</div>
-      <button type="button" class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalPago()">
-        <span class="material-icons">close</span>
-      </button>
-    </div>
+  <div class="modal-content con-partes">
     <form id="cobroForm" novalidate>
       {% csrf_token %}
-      <div class="modal-body">
-        <div class="form-error" id="formError"></div>
+      <div class="modal-header">
+        <h2 class="modal-title">Registrar pago</h2>
+        <button type="button" class="icon-btn sin-borde" data-cerrar="modalPago" title="Cerrar" aria-label="Cerrar">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
 
-        <!-- Detalle calculado por el backend (/ctacte/cotizar-pago/) -->
-        <div class="cobro2-detalle-wrap">
-          <table class="cobro2-detalle-tabla" data-no-ordenar>
-            <thead><tr><th>Cuota</th><th class="num">Saldo</th><th class="num">Recargo</th></tr></thead>
-            <tbody id="detallePagoBody"><tr><td colspan="3" class="cobro2-detalle-cargando">Calculando…</td></tr></tbody>
-            <tfoot><tr><td>Total</td><td colspan="2" class="num" id="detallePagoTotal">—</td></tr></tfoot>
+      <div class="modal-body">
+        <div class="aviso aviso-error cobros-form-error" id="formError" hidden></div>
+
+        <p class="cobros-modal-alumno" id="pagoAlumno"></p>
+
+        <!-- Detalle calculado por el servidor -->
+        <div class="cobros-detalle">
+          <table data-no-ordenar>
+            <thead>
+              <tr><th>Cuota</th><th>Vencimiento</th><th class="num">Saldo</th><th class="num">Recargo</th></tr>
+            </thead>
+            <tbody id="detallePagoBody"></tbody>
+            <tfoot><tr><td colspan="2">Total</td><td colspan="2" class="num" id="detallePagoTotal">—</td></tr></tfoot>
           </table>
         </div>
 
         <div class="form-grid">
           <div class="field">
             <label for="metodoPago">Método de pago <span class="required">*</span></label>
-            <select id="metodoPago" name="metodo_pago">
-              <option value="">Seleccionar...</option>
+            <select id="metodoPago" name="metodo_pago" class="form-control">
+              <option value="">Elegir…</option>
               {% for metodo in metodos %}
               <option value="{{ metodo.id_metodo_pago }}" data-desc="{{ metodo.descripcion|lower }}">{{ metodo.descripcion }}</option>
               {% endfor %}
             </select>
+            <span class="error-msg" id="errorMetodo"></span>
           </div>
 
           <div class="field">
             <label for="fechaPago">Fecha de pago</label>
-            <input type="date" id="fechaPago">
+            <input type="date" id="fechaPago" class="form-control">
+            <span class="helper" id="fechaHelper"></span>
           </div>
 
-          <div class="field form-col-full oculto" id="campoNroComprobante">
+          <div class="field span-2 oculto" id="campoNroComprobante">
             <label for="nroComprobante" id="labelNroComprobante">N.º de comprobante</label>
-            <input type="text" id="nroComprobante" maxlength="50" placeholder="Ej: 000123456">
+            <input type="text" id="nroComprobante" class="form-control" maxlength="50">
+            <span class="helper" id="nroHelper">El número de la transferencia. Es distinto del número de recibo, que lo pone el sistema.</span>
           </div>
 
-          <div class="field form-col-full">
-            <div class="cobro2-toggle-row">
-              <span class="label">Recargo por cuotas atrasadas</span>
-              <label class="cobro2-toggle">
-                <input type="checkbox" id="recargo">
-                <span class="slider"></span>
-              </label>
-            </div>
-            <span class="text-helper" id="recargoHelper"></span>
+          <div class="field">
+            <span class="field-label" id="labelRecargo">Recargo por atraso</span>
+            <label class="switch" aria-labelledby="labelRecargo">
+              <input type="checkbox" id="recargo">
+              <span class="pista"></span>
+              <span class="estado" id="recargoEstado">No aplicar</span>
+            </label>
+            <span class="helper" id="recargoHelper"></span>
           </div>
 
-          <div class="field form-col-full">
-            <label for="importeTotal">Importe a cobrar</label>
-            <div class="cobro2-importe-input-wrap">
+          <div class="field oculto" id="campoSaldoFavor">
+            <span class="field-label" id="labelSaldoFavor">Saldo a favor</span>
+            <label class="switch" aria-labelledby="labelSaldoFavor">
+              <input type="checkbox" id="usarSaldo" checked>
+              <span class="pista"></span>
+              <span class="estado" id="saldoFavorEstado">Usar</span>
+            </label>
+            <span class="helper" id="saldoFavorHelper"></span>
+          </div>
+
+          <div class="field">
+            <label for="importeTotal">Importe a cobrar <span class="required">*</span></label>
+            <div class="importe-campo">
               <span class="signo">$</span>
-              <input type="number" id="importeTotal" name="importe" min="0.01" step="0.01">
+              <input type="text" id="importeTotal" name="importe" class="form-control" inputmode="decimal" autocomplete="off">
             </div>
-            <span class="text-helper" id="importeHelper">Si cobrás menos del total, las cuotas se cubren de la más vieja a la más nueva y la última queda con saldo.</span>
+            <span class="helper" id="importeHelper"></span>
+            <span class="error-msg" id="errorImporte"></span>
           </div>
 
-          <div class="field form-col-full oculto" id="campoObservacion">
+          <div class="field span-2 oculto" id="campoObservacion">
             <label for="observacion">Observación</label>
-            <input type="text" id="observacion" maxlength="255" placeholder="Ej: paga el resto la semana próxima">
+            <input type="text" id="observacion" class="form-control" maxlength="255">
+            <span class="helper">Por ejemplo, cuándo va a pagar el resto.</span>
           </div>
         </div>
+      </div>
 
-        <div class="form-actions">
-          <button type="button" class="btn btn-secondary" onclick="cerrarModalPago()">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="btnGuardarPago">Registrar pago</button>
-        </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-cerrar="modalPago">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btnGuardarPago">Registrar pago</button>
       </div>
     </form>
   </div>
@@ -213,25 +241,26 @@
 
 <!-- ===== MODAL: Anular pago ===== -->
 <div id="modalAnular" class="modal">
-  <div class="modal-content" style="max-width: 440px;">
+  <div class="modal-content con-partes angosto">
     <div class="modal-header">
-      <div class="modal-title">Anular pago</div>
-      <button type="button" class="btn btn-ghost" style="width:auto; padding:4px;" onclick="cerrarModalAnular()">
+      <h2 class="modal-title">Anular pago</h2>
+      <button type="button" class="icon-btn sin-borde" data-cerrar="modalAnular" title="Cerrar" aria-label="Cerrar">
         <span class="material-icons">close</span>
       </button>
     </div>
     <div class="modal-body">
-      <div class="form-error" id="anularError"></div>
-      <p class="cobro2-anular-texto" id="anularResumen"></p>
-      <p class="cobro2-anular-texto">El pago no se borra: queda registrado como anulado, con el motivo, y las cuotas que cubría vuelven a quedar adeudadas.</p>
+      <div class="aviso aviso-error cobros-form-error" id="anularError" hidden></div>
+      <p class="cobros-anular-texto" id="anularResumen"></p>
+      <p class="cobros-anular-texto">El pago no se borra: queda registrado como anulado, con el motivo, y las cuotas que cubría vuelven a quedar adeudadas.</p>
       <div class="field">
         <label for="motivoAnulacion">Motivo <span class="required">*</span></label>
-        <input type="text" id="motivoAnulacion" maxlength="255" placeholder="Ej: se cargó al alumno equivocado">
+        <input type="text" id="motivoAnulacion" class="form-control" maxlength="255">
+        <span class="helper">Por ejemplo, se cargó al alumno equivocado.</span>
       </div>
-      <div class="form-actions">
-        <button type="button" class="btn btn-secondary" onclick="cerrarModalAnular()">Cancelar</button>
-        <button type="button" class="btn btn-danger" id="btnConfirmarAnular">Anular pago</button>
-      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" data-cerrar="modalAnular">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="btnConfirmarAnular">Anular pago</button>
     </div>
   </div>
 </div>
@@ -239,5 +268,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/cobros.js' %}?v=4"></script>
+<script src="{% static 'shared/js/cobros.js' %}?v=13"></script>
 {% endblock %}
