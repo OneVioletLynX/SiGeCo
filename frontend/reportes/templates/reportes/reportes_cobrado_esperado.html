@@ -1,0 +1,81 @@
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block title %}Cobrado contra esperado{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=10">
+{% endblock %}
+
+{% block content %}
+<div class="reportes-page">
+
+  <header class="page-header">
+    <div>
+      <h1>Cobrado contra esperado</h1>
+      <p class="contexto">Cuánto se esperaba cobrar con las cuotas generadas del año y cuánto se cobró.</p>
+    </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExcel">
+        <span class="material-icons">table_view</span> Excel
+      </button>
+    </div>
+  </header>
+
+  <section class="card reportes-filtros">
+    <div class="filtros">
+      <div class="field">
+        <label for="filtroAnio">Año</label>
+        <select id="filtroAnio" class="form-control"></select>
+      </div>
+      <div class="field ancho">
+        <label for="filtroCarrera">Carrera</label>
+        <select id="filtroCarrera" class="form-control"><option value="">Todas</option></select>
+      </div>
+    </div>
+    <p class="helper">Esperado: el importe de las cuotas e inscripciones generadas. Cobrado: lo que se pagó de esas cuotas, sin recargos.</p>
+  </section>
+
+  <div class="kpi-fila">
+    <div class="kpi-card"><p class="etiqueta">Esperado</p><p class="numero" id="kpiEsperado">—</p><p class="contexto" id="kpiCuotas">&nbsp;</p></div>
+    <div class="kpi-card"><p class="etiqueta">Cobrado</p><p class="numero" id="kpiCobrado">—</p><p class="contexto" id="kpiPct">&nbsp;</p></div>
+    <div class="kpi-card"><p class="etiqueta">Falta cobrar</p><p class="numero" id="kpiSaldo">—</p><p class="contexto">Incluye cuotas que todavía no vencieron</p></div>
+    <div class="kpi-card"><p class="etiqueta">Deuda vencida</p><p class="numero atencion" id="kpiVencido">—</p><p class="contexto">De cuotas ya vencidas</p></div>
+  </div>
+
+  <section class="card reportes-bloque">
+    <h2 class="reportes-titulo">Por mes</h2>
+    <p class="reportes-nota">Esperado y cobrado de cada mes de cuota.</p>
+    <div class="grafico" id="chartMeses"></div>
+  </section>
+
+  <div class="reportes-columnas">
+    <section class="card reportes-columnas-ancho">
+      <table id="tablaMeses">
+        <thead>
+          <tr><th>Mes</th><th class="num">Cuotas</th><th class="num">Esperado</th><th class="num">Cobrado</th><th class="num">Falta cobrar</th><th class="num">% cobrado</th><th>Vencimiento</th></tr>
+        </thead>
+        <tbody id="cuerpoMeses"></tbody>
+      </table>
+    </section>
+
+    <section class="card reportes-columnas-ancho">
+      <div class="reportes-card-encabezado"><h2 class="reportes-titulo">Por carrera</h2></div>
+      <table id="tablaCarreras">
+        <thead>
+          <tr><th>Carrera</th><th class="num">Cuotas</th><th class="num">Esperado</th><th class="num">Cobrado</th><th class="num">Falta cobrar</th><th class="num">% cobrado</th></tr>
+        </thead>
+        <tbody id="cuerpoCarreras"></tbody>
+      </table>
+    </section>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script src="{% static 'shared/js/graficos.js' %}?v=2"></script>
+<script src="{% static 'shared/js/reportes_comun.js' %}?v=1"></script>
+<script src="{% static 'shared/js/reportes_cobrado_esperado.js' %}?v=1"></script>
+{% endblock %}

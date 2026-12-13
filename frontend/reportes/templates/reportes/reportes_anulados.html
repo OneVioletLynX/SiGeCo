@@ -1,0 +1,68 @@
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block title %}Pagos anulados{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=10">
+{% endblock %}
+
+{% block content %}
+<div class="reportes-page">
+
+  <header class="page-header">
+    <div>
+      <h1>Pagos anulados</h1>
+      <p class="contexto">Qué cobros se anularon, cuándo, por qué y quién lo hizo.</p>
+    </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExcel">
+        <span class="material-icons">table_view</span> Excel
+      </button>
+    </div>
+  </header>
+
+  <div id="sinPermiso" class="oculto"></div>
+
+  <div id="anuladosContenido">
+    <div class="kpi-fila">
+      <div class="kpi-card"><p class="etiqueta">Pagos anulados</p><p class="numero" id="kpiCantidad">—</p><p class="contexto">En el período</p></div>
+      <div class="kpi-card"><p class="etiqueta">Importe anulado</p><p class="numero" id="kpiImporte">—</p><p class="contexto">Suma de los cobros anulados</p></div>
+    </div>
+
+    <section class="card">
+      <div class="filtros">
+        <div class="field">
+          <label for="fechaDesde">Anulados desde</label>
+          <input type="date" id="fechaDesde" class="form-control">
+        </div>
+        <div class="field">
+          <label for="fechaHasta">Hasta</label>
+          <input type="date" id="fechaHasta" class="form-control">
+        </div>
+      </div>
+      <table id="tablaAnulados" data-orden="manual">
+        <thead>
+          <tr>
+            <th data-sort="fecha_anulacion">Anulado el</th>
+            <th data-sort="nro_recibo" class="num">Recibo</th>
+            <th data-sort="alumno">Alumno</th>
+            <th data-sort="importe" class="num">Importe</th>
+            <th>Motivo</th>
+            <th data-sort="anulado_por">Anuló</th>
+            <th data-sort="fecha_pago">Cobro original</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="paginador"></div>
+    </section>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'shared/js/reportes_comun.js' %}?v=1"></script>
+<script src="{% static 'shared/js/reportes_anulados.js' %}?v=3"></script>
+{% endblock %}

@@ -1,299 +1,249 @@
-const metaApiEstadisticas = document.querySelector('meta[name="api-base"]');
-const BASE_API =
-    (window.API_BASE && String(window.API_BASE).trim()) ||
-    (metaApiEstadisticas ? metaApiEstadisticas.content.trim() : "") ||
-    "http://127.0.0.1:8000";
+/*
+ * Estadísticas: tres pestañas (Contabilidad, Alumnos, Administrativo).
+ * El backend manda los datos en "series"; los gráficos los arma graficos.js.
+ */
+const BASE_API = window.API_BASE;   // lo define base.html desde la configuración (NUC-11)
 
-// Ping de log (no bloqueante): los exports de Estadísticas son 100% client-side
-// (CSV armado en JS, PDF vía window.print()), así que no hay ningún request de
-// descarga que el backend pueda loguear por sí solo — este ping deja constancia
-// de quién exportó qué y cuándo, sin condicionar la descarga a su resultado.
+// Los exports de Estadísticas se arman en el navegador (CSV y window.print()):
+// este aviso deja constancia en los logs de quién exportó qué y cuándo.
 function logExportEstadisticas(tipo, tab) {
     authFetch(`${BASE_API}/api/estadisticas/log-export/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tipo, tab }),
     }).catch(() => {});
 }
 
-const tryFetch = async (url) => {
+async function traer(url) {
     try {
-        const response = await authFetch(url);
-        if (!response || !response.ok) {
-            console.error("Error al consultar", url, response && response.status);
-            showAlert("No se pudieron cargar los datos de estadísticas.", "error");
-            return null;
-        }
-        return await response.json();
+        const resp = await authFetch(url);
+        if (resp && resp.ok) return await resp.json();
     } catch (ex) {
         console.error(ex);
-        showAlert("No se pudieron cargar los datos de estadísticas.", "error");
-        return null;
     }
-};
-
-// ==========================================
-// ESTADO DE CARGA (skeleton)
-// ==========================================
-function setLoading(kpiGridId, chartGridId, loading) {
-    const kpiGrid = document.getElementById(kpiGridId);
-    const chartGrid = document.getElementById(chartGridId);
-    if (kpiGrid) kpiGrid.classList.toggle('loading', loading);
-    if (chartGrid) chartGrid.classList.toggle('loading', loading);
+    showAlert("No se pudieron cargar las estadísticas. Volvé a intentar en un momento.", "error");
+    return null;
 }
 
-// ==========================================
-// DELTA INTERANUAL (▲/▼ %)
-// ==========================================
-function renderDelta(elId, variacionPct) {
-    const el = document.getElementById(elId);
-    if (!el) return;
-    if (variacionPct === null || variacionPct === undefined) {
-        el.textContent = '';
-        el.className = 'kpi-delta';
+const ultimos = { contabilidad: null, alumnos: null, administrativo: null };
+const poner = (id, valor) => { const el = document.getElementById(id); if (el) el.textContent = valor ?? "—"; };
+const el = (id) => document.getElementById(id);
+
+function textoVariacion(pct) {
+    if (pct === null || pct === undefined) return "Sin datos del año anterior";
+    if (pct === 0) return "Igual que el año anterior";
+    const valor = Math.abs(pct).toLocaleString("es-AR");
+    return pct > 0 ? `${valor} % más que el año anterior` : `${valor} % menos que el año anterior`;
+}
+
+// Gráfico de barras o, si no hay nada que mostrar, el estado vacío
+function barrasOVacio(id, categorias, valores, opciones, vacio) {
+    if (!categorias || !categorias.length || !valores.some((v) => Number(v) > 0)) {
+        graficoVacio(el(id), vacio, "");
         return;
     }
-    const subiendo = variacionPct >= 0;
-    el.className = 'kpi-delta ' + (subiendo ? 'up' : 'down');
-    el.textContent = `${subiendo ? '▲' : '▼'} ${Math.abs(variacionPct)}% vs año anterior`;
+    graficoBarras(el(id), categorias, valores, opciones);
 }
 
-// Datos de la última carga de cada tab, para exportar CSV.
-let ultimaDataContabilidad = null;
-let ultimaDataAlumnos = null;
-let ultimaDataAdmin = null;
-let carrerasFiltroPobladas = false;
-
-function renderTopMorosos(topMorosos) {
-    const tbody = document.getElementById('tablaTopMorosos');
-    if (!tbody) return;
-    if (!topMorosos || !topMorosos.length) {
-        tbody.innerHTML = '<tr><td colspan="3">No hay deudas pendientes para este filtro.</td></tr>';
-        return;
-    }
-    const fmt = (n) => `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    tbody.innerHTML = topMorosos.map(m =>
-        `<tr><td>${m.alumno}</td><td>${m.carrera}</td><td>${fmt(m.deuda)}</td></tr>`
-    ).join('');
-}
-
-function poblarFiltroCarreras(carreras) {
-    const select = document.getElementById('contCarreraFiltro');
-    if (!select || carrerasFiltroPobladas || !carreras) return;
-    carreras.forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.id_carrera;
-        opt.textContent = c.descripcion;
-        select.appendChild(opt);
-    });
-    carrerasFiltroPobladas = true;
+function barrasDeNombres(id, datos, opciones, vacio) {
+    barrasOVacio(id, (datos || []).map((d) => d.name), (datos || []).map((d) => d.value), { horizontal: true, ...opciones }, vacio);
 }
 
 // ==========================================
 // CONTABILIDAD
 // ==========================================
-const iniciarDashboardContabilidad = async (fechaDesde, fechaHasta, carreraId) => {
-    setLoading('kpiGridContabilidad', 'chartGridContabilidad', true);
+let carrerasCargadas = false;
 
+function filtrosContabilidad() {
     const params = new URLSearchParams();
-    if (fechaDesde && fechaHasta) {
-        params.set('fecha_desde', fechaDesde);
-        params.set('fecha_hasta', fechaHasta);
+    const desde = el("contFechaDesde").value, hasta = el("contFechaHasta").value;
+    if (desde && hasta) {
+        params.set("fecha_desde", desde);
+        params.set("fecha_hasta", hasta);
     }
-    if (carreraId) {
-        params.set('carrera', carreraId);
-    }
-    const qs = params.toString() ? `?${params.toString()}` : '';
+    if (el("contCarreraFiltro").value) params.set("carrera", el("contCarreraFiltro").value);
+    return params;
+}
 
-    const data = await tryFetch(`${BASE_API}/api/seccion/contabilidad/${qs}`);
-    setLoading('kpiGridContabilidad', 'chartGridContabilidad', false);
-    if (!data) {
-        console.error("No se recibieron datos del servidor.");
+function renderMorosos(morosos) {
+    const tbody = el("tablaTopMorosos");
+    if (!morosos || !morosos.length) {
+        tbody.innerHTML = `<tr><td colspan="5">${stateBox("vacio", "Nadie tiene cuotas vencidas impagas.", "Con este filtro no hay deudas vencidas.")}</td></tr>`;
         return;
     }
-    ultimaDataContabilidad = data;
-    poblarFiltroCarreras(data.carreras_filtro);
+    tbody.innerHTML = morosos.map((m) => `
+        <tr>
+          <td><a href="/alumnos/${encodeURIComponent(m.id_alumno)}/">${escHtml(m.alumno)}</a></td>
+          <td>${escHtml(m.carrera)}</td>
+          <td class="num">${Number(m.cuotas) || 0}</td>
+          <td>${escHtml(m.desde || "—")}</td>
+          <td class="num">${fmtImporte(m.deuda)}</td>
+        </tr>`).join("");
+}
 
-    // ==============================
-    //          KPIS
-    // ==============================
-    const kpis = data.kpis;
-    document.getElementById("ingresosMes").textContent = kpis.ingresos_mes;
-    renderDelta("ingresosMesDelta", kpis.ingresos_mes_variacion);
-    document.getElementById("ingresosAnio").textContent = kpis.ingresos_anio;
-    renderDelta("ingresosAnioDelta", kpis.ingresos_anio_variacion);
-    document.getElementById("cuotasCoPen").textContent =
-        `${kpis.cuotas_cobradas} / ${kpis.cuotas_estimadas_anio}`;
-    document.getElementById("tasaMorosidad").textContent = kpis.tasa_morosidad;
-    document.getElementById("alumnosAlDia").textContent = kpis.alumnos_al_dia;
-    document.getElementById("ticketPromedio").textContent = kpis.ticket_promedio;
-    document.getElementById("proyeccionIngresos").textContent = kpis.proyeccion_ingresos;
-
-    // ==============================
-    //          TOP MOROSOS
-    // ==============================
-    renderTopMorosos(data.top_morosos);
-
-    // ==============================
-    //          CHARTS
-    // ==============================
-    const chartIngresos = echarts.init(document.getElementById("chartIngresos"));
-    chartIngresos.setOption(data.charts.chartIngresos);
-    chartIngresos.resize();
-    const chartMediosPago = echarts.init(document.getElementById("chartMediosPago"))
-    chartMediosPago.setOption(data.charts.chartMediosPago);
-    chartMediosPago.resize();
-    const chartDeudaPromedio = echarts.init(document.getElementById("chartDeudaPromedio"))
-    chartDeudaPromedio.setOption(data.charts.chartDeudaPromedio);
-    chartDeudaPromedio.resize();
-    const chartDemoraPagos = echarts.init(document.getElementById("chartDemoraPagos"))
-    chartDemoraPagos.setOption(data.charts.chartDemoraPagos);
-    chartDemoraPagos.resize();
-};
-
-// Filtro de rango de fechas + carrera (Contabilidad)
-document.addEventListener('DOMContentLoaded', () => {
-    const btnAplicar = document.getElementById('btnAplicarRango');
-    const btnReset = document.getElementById('btnResetRango');
-    const inputDesde = document.getElementById('contFechaDesde');
-    const inputHasta = document.getElementById('contFechaHasta');
-    const selectCarrera = document.getElementById('contCarreraFiltro');
-
-    if (btnAplicar) {
-        btnAplicar.addEventListener('click', () => {
-            if (!inputDesde.value || !inputHasta.value) {
-                showAlert('Elegí ambas fechas para aplicar el rango.', 'error');
-                return;
-            }
-            if (inputDesde.value > inputHasta.value) {
-                showAlert('"Desde" no puede ser posterior a "Hasta".', 'error');
-                return;
-            }
-            iniciarDashboardContabilidad(inputDesde.value, inputHasta.value, selectCarrera.value);
-        });
+async function cargarContabilidad() {
+    el("tablaTopMorosos").innerHTML = `<tr><td colspan="5">${stateBox("cargando", "Cargando…", "")}</td></tr>`;
+    const qs = filtrosContabilidad().toString();
+    const data = await traer(`${BASE_API}/api/seccion/contabilidad/${qs ? "?" + qs : ""}`);
+    if (!data) {
+        el("tablaTopMorosos").innerHTML = `<tr><td colspan="5">${stateBox("error", "No se pudieron cargar los datos.", "Volvé a intentar.")}</td></tr>`;
+        return;
     }
-    if (btnReset) {
-        btnReset.addEventListener('click', () => {
-            inputDesde.value = '';
-            inputHasta.value = '';
-            selectCarrera.value = '';
-            iniciarDashboardContabilidad();
-        });
+    ultimos.contabilidad = data;
+
+    if (!carrerasCargadas) {
+        const select = el("contCarreraFiltro");
+        (data.carreras_filtro || []).forEach((c) => select.add(new Option(c.descripcion, c.id_carrera)));
+        carrerasCargadas = true;
     }
-    if (selectCarrera) {
-        selectCarrera.addEventListener('change', () => {
-            iniciarDashboardContabilidad(inputDesde.value || undefined, inputHasta.value || undefined, selectCarrera.value);
-        });
+    if (data.periodo) {
+        if (!el("contFechaDesde").value) el("contFechaDesde").value = data.periodo.desde;
+        if (!el("contFechaHasta").value) el("contFechaHasta").value = data.periodo.hasta;
+        poner("contPeriodo", `Período: del ${fmtFecha(data.periodo.desde)} al ${fmtFecha(data.periodo.hasta)}.`);
     }
 
-    // Auto-actualiza al cambiar cualquiera de las fechas, sin tener que
-    // apretar "Aplicar rango" — solo cuando ambas están cargadas y el rango
-    // es válido; si no, se espera en silencio a que termine de completarlas.
-    [inputDesde, inputHasta].forEach(input => {
-        input?.addEventListener('change', () => {
-            if (!inputDesde.value || !inputHasta.value) return;
-            if (inputDesde.value > inputHasta.value) return;
-            iniciarDashboardContabilidad(inputDesde.value, inputHasta.value, selectCarrera.value);
-        });
+    const k = data.kpis;
+    poner("ingresosMes", k.ingresos_mes);
+    poner("ingresosMesDelta", textoVariacion(k.ingresos_mes_variacion));
+    poner("ingresosAnio", k.ingresos_anio);
+    poner("ingresosAnioDelta", textoVariacion(k.ingresos_anio_variacion));
+    poner("cuotasCoPen", `${k.cuotas_cobradas} de ${k.cuotas_estimadas_anio}`);
+    poner("tasaMorosidad", k.tasa_morosidad);
+    poner("alumnosAlDia", k.alumnos_al_dia);
+    poner("ticketPromedio", k.ticket_promedio);
+    poner("proyeccionIngresos", k.proyeccion_ingresos);
+    poner("proyeccionContexto", k.cuotas_restantes_ciclo
+        ? `Si se cobran las ${k.cuotas_restantes_ciclo} cuotas que faltan vencer`
+        : "No quedan cuotas por vencer en el ciclo");
+
+    const s = data.series;
+    barrasOVacio("chartIngresos", s.ingresos.meses, s.ingresos.valores, { pesos: true, nombre: "Ingresos" },
+        "Sin cobros en el período.");
+    barrasDeNombres("chartMediosPago", s.medios_pago, { nombre: "Pagos" }, "Sin pagos en el período.");
+    barrasOVacio("chartDeudaPromedio", s.deuda_promedio.carreras, s.deuda_promedio.valores,
+        { pesos: true, horizontal: true, nombre: "Deuda promedio" }, "Ninguna carrera tiene deuda vencida.");
+    barrasOVacio("chartDemoraPagos", s.demora.meses, s.demora.valores, { nombre: "Días" },
+        "Sin pagos de cuotas vencidas en el período.");
+
+    renderMorosos(data.top_morosos);
+}
+
+function iniciarFiltrosContabilidad() {
+    const desde = el("contFechaDesde"), hasta = el("contFechaHasta");
+    [desde, hasta].forEach((input) => input.addEventListener("change", () => {
+        if (!desde.value || !hasta.value) return;
+        if (desde.value > hasta.value) {
+            showAlert("Revisá las fechas. \"Desde\" no puede ser posterior a \"Hasta\".", "error");
+            return;
+        }
+        cargarContabilidad();
+    }));
+    el("contCarreraFiltro").addEventListener("change", cargarContabilidad);
+    el("btnResetRango").addEventListener("click", () => {
+        desde.value = "";
+        hasta.value = "";
+        el("contCarreraFiltro").value = "";
+        cargarContabilidad();
     });
-});
+}
 
 // ==========================================
 // ALUMNOS
 // ==========================================
-const iniciarDashboardAlumnos = async () => {
-    setLoading('kpiGridAlumnos', 'chartGridAlumnos', true);
-    const data = await tryFetch(`${BASE_API}/api/seccion/alumnos/`);
-    setLoading('kpiGridAlumnos', 'chartGridAlumnos', false);
-    if (!data) {
-        console.error("No se recibieron datos del servidor.");
-        return;
-    }
-    ultimaDataAlumnos = data;
-    // ==============================
-    //          KPIS
-    // ==============================
-    const kpis = data.kpis;
-    document.getElementById("alumnos_activos").textContent = kpis.alumnos_activos.value;
-    document.getElementById("alumnos_egresados").textContent = kpis.alumnos_egresados.value;
-    document.getElementById("alumnos_ingresantes").textContent = kpis.alumnos_ingresantes.value;
-    document.getElementById("label_ingresantes").textContent = kpis.alumnos_ingresantes.label;
-    if (kpis.tasa_retencion) {document.getElementById("tasaRetencion").textContent = kpis.tasa_retencion.value}
-    if (kpis.prom_permanencia) {document.getElementById("promPermanencia").textContent = kpis.prom_permanencia.value}
-    if (kpis.tasa_abandono) {document.getElementById("tasaAbandono").textContent = kpis.tasa_abandono.value}
-    if (kpis.multi_carrera) {document.getElementById("multiCarrera").textContent = kpis.multi_carrera.value}
-    if (kpis.edad_promedio) {document.getElementById("edadPromedio").textContent = kpis.edad_promedio.value}
+async function cargarAlumnos() {
+    const data = await traer(`${BASE_API}/api/seccion/alumnos/`);
+    if (!data) return;
+    ultimos.alumnos = data;
 
-    // ==============================
-    //          CHARTS
-    // ==============================
-    const chartEgreIngre = echarts.init(document.getElementById("chartEgreIngre"))
-    chartEgreIngre.setOption(data.charts.chartEgreIngre);
-    chartEgreIngre.resize();
-    const chartPorCarrera = echarts.init(document.getElementById("chartPorCarrera"))
-    chartPorCarrera.setOption(data.charts.chartPorCarrera);
-    chartPorCarrera.resize();
-    const chartGenero = echarts.init(document.getElementById("chartGenero"))
-    chartGenero.setOption(data.charts.chartGenero);
-    chartGenero.resize();
-    const chartEdad = echarts.init(document.getElementById("chartEdad"))
-    chartEdad.setOption(data.charts.chartEdad);
-    chartEdad.resize();
-    const chartGeografia = echarts.init(document.getElementById("chartGeografia"))
-    chartGeografia.setOption(data.charts.chartGeografia);
-    chartGeografia.resize();
-    const chartRetencionCohorte = echarts.init(document.getElementById("chartRetencionCohorte"))
-    chartRetencionCohorte.setOption(data.charts.chartRetencionCohorte);
-    chartRetencionCohorte.resize();
-};
+    const k = data.kpis;
+    poner("alumnos_activos", k.alumnos_activos.value);
+    poner("alumnos_ingresantes", k.alumnos_ingresantes.value);
+    poner("label_ingresantes", k.alumnos_ingresantes.label);
+    poner("alumnos_egresados", k.alumnos_egresados.value);
+    poner("promPermanencia", k.prom_permanencia.value);
+    poner("multiCarrera", k.multi_carrera.value);
+    poner("cambioCarrera", k.cambio_carrera.value);
+    poner("edadPromedio", k.edad_promedio.value);
+
+    // REP-15: decir con cuántos datos se calcula lo que depende de campos poco cargados
+    const d = data.datos_cargados;
+    poner("cambioContexto", `De ${Number(d.cambio_total).toLocaleString("es-AR")} alumnos con alguna carrera`);
+    poner("edadContexto", `Con ${d.con_edad} de ${d.total_alumnos} alumnos con fecha de nacimiento`);
+    poner("notaEdad", `Solo ${d.con_edad} de ${d.total_alumnos} alumnos tienen fecha de nacimiento cargada.`);
+    poner("notaGenero", `Solo ${d.con_genero} de ${d.total_alumnos} alumnos tienen el género cargado.`);
+    poner("avisoDatosAlumnosTexto",
+        "Retención y abandono no se muestran: hoy la base no distingue a quien egresó de quien dejó la carrera. " +
+        "Edad y género se calculan solo con los alumnos que tienen ese dato cargado.");
+
+    const s = data.series;
+    if (!s.anios.length) {
+        graficoVacio(el("chartEgreIngre"), "Sin ingresantes ni egresados registrados.", "");
+    } else {
+        graficoSeries(el("chartEgreIngre"), s.anios,
+            [{ nombre: "Ingresantes", valores: s.ingresantes }, { nombre: "Egresados", valores: s.egresados }]);
+    }
+    barrasDeNombres("chartPorCarrera", s.por_carrera, { nombre: "Alumnos" }, "Sin alumnos activos.");
+    barrasDeNombres("chartGeografia", s.por_geografia, { nombre: "Alumnos" }, "Sin localidades cargadas.");
+    barrasDeNombres("chartGenero", s.por_genero, { nombre: "Alumnos" }, "Sin datos de género.");
+    barrasOVacio("chartEdad", s.por_edad.grupos, s.por_edad.valores, { nombre: "Alumnos" },
+        "Sin fechas de nacimiento cargadas.");
+    barrasDeNombres("chartCambiosPares", s.cambios_pares, { nombre: "Cambios" }, "Ningún alumno cambió de carrera.");
+    barrasOVacio("chartCambiosAnio", s.anios, s.cambios_por_anio, { nombre: "Cambios" },
+        "Sin cambios de carrera en estos años.");
+}
 
 // ==========================================
 // ADMINISTRATIVO
 // ==========================================
-const iniciarDashboardAdmin = async () => {
-    setLoading('kpiGridAdmin', 'chartGridAdmin', true);
-    document.getElementById('chartGridAdmin2')?.classList.add('loading');
-    const data = await tryFetch(`${BASE_API}/api/seccion/administrativo/`);
-    setLoading('kpiGridAdmin', 'chartGridAdmin', false);
-    document.getElementById('chartGridAdmin2')?.classList.remove('loading');
-    if (!data) {
-        console.error("No se recibieron datos del servidor.");
-        return;
-    }
-    ultimaDataAdmin = data;
+async function cargarAdministrativo() {
+    const data = await traer(`${BASE_API}/api/seccion/administrativo/`);
+    if (!data) return;
+    ultimos.administrativo = data;
 
-    const kpis = data.kpis || {};
-    const set  = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? "—"; };
-    set("kpiAltas",          kpis.altas);
-    set("kpiModificaciones", kpis.modificaciones);
-    set("kpiBajas",          kpis.bajas);
-    set("kpiCobros",         kpis.cobros);
+    const k = data.kpis;
+    poner("kpiAltas", k.altas);
+    poner("kpiModificaciones", k.modificaciones);
+    poner("kpiBajas", k.bajas);
+    poner("kpiCobros", k.cobros);
 
-    const chartAltasMensuales = echarts.init(document.getElementById("chartAltasMensuales"));
-    chartAltasMensuales.setOption(data.charts.chartAltasMensuales);
-    chartAltasMensuales.resize();
-    const chartActividadPorUsuario = echarts.init(document.getElementById("chartActividadPorUsuario"));
-    chartActividadPorUsuario.setOption(data.charts.chartActividadPorUsuario);
-    chartActividadPorUsuario.resize();
-    const chartActividadPorEntidad = echarts.init(document.getElementById("chartActividadPorEntidad"));
-    chartActividadPorEntidad.setOption(data.charts.chartActividadPorEntidad);
-    chartActividadPorEntidad.resize();
-};
+    const s = data.series;
+    graficoSeries(el("chartAltasMensuales"), s.meses, [
+        { nombre: "Altas", valores: s.altas },
+        { nombre: "Modificaciones", valores: s.modificaciones },
+        { nombre: "Bajas", valores: s.bajas },
+    ]);
+    barrasDeNombres("chartActividadPorUsuario", s.por_usuario, { nombre: "Registros" }, "Sin actividad este mes.");
+    barrasDeNombres("chartActividadPorEntidad", s.por_entidad, { nombre: "Registros" }, "Sin actividad este mes.");
+}
+
+// ==========================================
+// PESTAÑAS
+// ==========================================
+const CARGAS = { contabilidad: cargarContabilidad, alumnos: cargarAlumnos, administrativo: cargarAdministrativo };
+let tabActual = "contabilidad";
+
+function mostrarTab(nombre) {
+    tabActual = nombre;
+    document.querySelectorAll(".reportes-tabs button").forEach((b) => {
+        const activa = b.dataset.tab === nombre;
+        b.classList.toggle("active", activa);
+        b.setAttribute("aria-selected", activa ? "true" : "false");
+    });
+    document.querySelectorAll(".reportes-panel").forEach((p) => p.classList.toggle("oculto", p.id !== nombre));
+    if (!ultimos[nombre]) CARGAS[nombre]();
+    else window.dispatchEvent(new Event("resize"));   // los gráficos ocultos quedan sin ancho
+}
 
 // ==========================================
 // EXPORTAR
 // ==========================================
-function tabActiva() {
-    const activo = document.querySelector('.tab-btn.active');
-    return activo ? activo.dataset.tab : 'contabilidad';
-}
-
-function descargarArchivo(nombre, contenido, tipo) {
-    // BOM para que Excel detecte UTF-8 (si no, asume ANSI y rompe los acentos).
-    const esCsv = tipo && tipo.indexOf('csv') !== -1;
-    const blob = new Blob([esCsv ? '﻿' + contenido : contenido], { type: tipo });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+function descargarCsv(nombre, grupos) {
+    // ";" porque Excel en es-AR usa la coma como separador decimal; BOM para los acentos
+    const texto = grupos
+        .map((filas) => filas.map((fila) => fila.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n"))
+        .join("\n\n");
+    const url = URL.createObjectURL(new Blob(["﻿" + texto], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
     a.href = url;
     a.download = nombre;
     document.body.appendChild(a);
@@ -302,71 +252,66 @@ function descargarArchivo(nombre, contenido, tipo) {
     URL.revokeObjectURL(url);
 }
 
-function csvDeKpis(kpisObj) {
-    const filas = [['KPI', 'Valor']];
-    Object.entries(kpisObj || {}).forEach(([k, v]) => {
-        if (k.endsWith('_variacion')) return;
-        const valor = (v && typeof v === 'object') ? (v.label ? `${v.label}: ${v.value}` : JSON.stringify(v)) : v;
-        filas.push([k, valor ?? '']);
-    });
-    return filas;
-}
+const serie = (titulo, categorias, valores) => [[titulo, "Valor"], ...(categorias || []).map((c, i) => [c, (valores || [])[i] ?? ""])];
+const nombres = (titulo, datos) => [[titulo, "Cantidad"], ...(datos || []).map((d) => [d.name, d.value])];
 
-function csvDeSerie(nombre, categorias, valores) {
-    const filas = [[nombre, 'Valor']];
-    (categorias || []).forEach((c, i) => filas.push([c, (valores || [])[i] ?? '']));
-    return filas;
-}
-
-function csvDeMorosos(topMorosos) {
-    const filas = [['Alumno', 'Carrera', 'Deuda estimada']];
-    (topMorosos || []).forEach(m => filas.push([m.alumno, m.carrera, m.deuda]));
-    return filas;
-}
-
-function aCsvTexto(filasDeGrupos) {
-    // ";" porque Excel en configuración regional es-AR/es-ES usa la coma como
-    // separador decimal y por lo tanto espera ";" como separador de columnas.
-    return filasDeGrupos
-        .map(filas => filas.map(fila => fila.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'))
-        .join('\n\n');
-}
-
-document.getElementById('btnExportarCsv').addEventListener('click', () => {
-    const tab = tabActiva();
-    let grupos = [];
-    let nombre = `estadisticas_${tab}.csv`;
-
-    if (tab === 'contabilidad' && ultimaDataContabilidad) {
-        grupos.push(csvDeKpis(ultimaDataContabilidad.kpis));
-        const ci = ultimaDataContabilidad.charts.chartIngresos;
-        grupos.push(csvDeSerie('Ingresos mensuales', ci.xAxis.data, ci.series[0].data));
-        const cd = ultimaDataContabilidad.charts.chartDemoraPagos;
-        grupos.push(csvDeSerie('Demora promedio (días)', cd.xAxis.data, cd.series[0].data));
-        grupos.push(csvDeMorosos(ultimaDataContabilidad.top_morosos));
-    } else if (tab === 'alumnos' && ultimaDataAlumnos) {
-        grupos.push(csvDeKpis(ultimaDataAlumnos.kpis));
-        const eg = ultimaDataAlumnos.charts.chartEgreIngre;
-        grupos.push(csvDeSerie('Egresados por año', eg.xAxis.data, eg.series[0].data));
-        grupos.push(csvDeSerie('Ingresantes por año', eg.xAxis.data, eg.series[1].data));
-        const rc = ultimaDataAlumnos.charts.chartRetencionCohorte;
-        grupos.push(csvDeSerie('Retención por cohorte (%)', rc.xAxis.data, rc.series[0].data));
-    } else if (tab === 'administrativo' && ultimaDataAdmin) {
-        grupos.push(csvDeKpis(ultimaDataAdmin.kpis));
-        const am = ultimaDataAdmin.charts.chartAltasMensuales;
-        grupos.push(csvDeSerie('Altas mensuales', am.xAxis.data, am.series[0].data));
-        grupos.push(csvDeSerie('Modificaciones mensuales', am.xAxis.data, am.series[1].data));
-        grupos.push(csvDeSerie('Bajas mensuales', am.xAxis.data, am.series[2].data));
-    } else {
-        showAlert('Todavía no hay datos cargados para exportar.', 'error');
-        return;
+function gruposCsv(tab) {
+    const data = ultimos[tab];
+    if (!data) return null;
+    const s = data.series;
+    if (tab === "contabilidad") {
+        const k = data.kpis;
+        return [
+            [["Indicador (este año)", "Valor"], ["Ingresos del mes", k.ingresos_mes], ["Ingresos del año", k.ingresos_anio],
+             ["Cuotas cobradas", `${k.cuotas_cobradas} de ${k.cuotas_estimadas_anio}`], ["Morosidad", k.tasa_morosidad],
+             ["Alumnos al día", k.alumnos_al_dia], ["Cobro promedio", k.ticket_promedio], ["Proyección del ciclo", k.proyeccion_ingresos]],
+            [["Período", `${data.periodo.desde} a ${data.periodo.hasta}`]],
+            serie("Ingresos por mes", s.ingresos.meses, s.ingresos.valores),
+            nombres("Medio de pago", s.medios_pago),
+            serie("Deuda vencida promedio por carrera", s.deuda_promedio.carreras, s.deuda_promedio.valores),
+            serie("Demora promedio en pagar (días)", s.demora.meses, s.demora.valores),
+            [["Alumno", "Carrera", "Cuotas vencidas", "Debe desde", "Deuda vencida"],
+             ...data.top_morosos.map((m) => [m.alumno, m.carrera, m.cuotas, m.desde, m.deuda])],
+        ];
     }
+    if (tab === "alumnos") {
+        return [
+            [["Indicador", "Valor"], ...Object.values(data.kpis).map((v) => [v.label, v.value])],
+            [["Año", "Ingresantes", "Egresados"], ...s.anios.map((a, i) => [a, s.ingresantes[i], s.egresados[i]])],
+            nombres("Carrera", s.por_carrera),
+            nombres("Localidad", s.por_geografia),
+            nombres("Género", s.por_genero),
+            serie("Edad", s.por_edad.grupos, s.por_edad.valores),
+            nombres("Cambio de carrera", s.cambios_pares),
+            serie("Cambios de carrera por año", s.anios, s.cambios_por_anio),
+        ];
+    }
+    return [
+        [["Indicador (este mes)", "Valor"], ["Altas", data.kpis.altas], ["Modificaciones", data.kpis.modificaciones],
+         ["Bajas", data.kpis.bajas], ["Cobros", data.kpis.cobros]],
+        [["Mes", "Altas", "Modificaciones", "Bajas"], ...s.meses.map((m, i) => [m, s.altas[i], s.modificaciones[i], s.bajas[i]])],
+        nombres("Usuario", s.por_usuario),
+        nombres("Sección", s.por_entidad),
+    ];
+}
 
-    descargarArchivo(nombre, aCsvTexto(grupos), 'text/csv;charset=utf-8;');
-    logExportEstadisticas('csv', tab);
-});
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".reportes-tabs button").forEach((b) => b.addEventListener("click", () => mostrarTab(b.dataset.tab)));
+    iniciarFiltrosContabilidad();
 
-document.getElementById('btnExportarPdf').addEventListener('click', () => {
-    logExportEstadisticas('pdf', tabActiva());
-    window.print();
+    el("btnExportarCsv").addEventListener("click", () => {
+        const grupos = gruposCsv(tabActual);
+        if (!grupos) {
+            showAlert("Todavía no hay datos. Esperá a que termine de cargar la pestaña.", "error");
+            return;
+        }
+        descargarCsv(`estadisticas_${tabActual}.csv`, grupos);
+        logExportEstadisticas("csv", tabActual);
+    });
+    el("btnExportarPdf").addEventListener("click", () => {
+        logExportEstadisticas("pdf", tabActual);
+        window.print();
+    });
+
+    cargarContabilidad();
 });

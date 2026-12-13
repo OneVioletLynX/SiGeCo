@@ -1,65 +1,73 @@
 {% extends "shared/base.html" %}
 {% load static %}
 
-{% block title %}Reporte de Alumnos{% endblock %}
+{% block title %}Listado de alumnos{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
-<link rel="stylesheet" href="{% static 'shared/css/reportes_pdf.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=10">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="reportes-page">
 
-    <div class="form-header">
-        <h1>Reporte de Alumnos</h1>
-        <a href="{% url 'reportes:reportes_index' %}" class="btn-secundario">← Reportes</a>
+  <header class="page-header">
+    <div>
+      <h1>Listado de alumnos</h1>
+      <p class="contexto">Padrón por estado y carrera. Un alumno con dos carreras aparece en dos filas.</p>
     </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExcel">
+        <span class="material-icons">table_view</span> Excel
+      </button>
+      <button type="button" class="btn btn-primary" id="btnPdf">
+        <span class="material-icons">picture_as_pdf</span> PDF
+      </button>
+    </div>
+  </header>
 
-    <div class="filtro-rango-toolbar">
-        <div class="field-inline">
-            <label for="buscador">Buscar</label>
-            <input type="text" id="buscador" placeholder="Nombre, apellido o DNI…">
-        </div>
-        <div class="field-inline">
-            <label for="filtroEstado">Estado</label>
-            <select id="filtroEstado">
-                <option value="all">Todos</option>
-            </select>
-        </div>
-        <div class="field-inline">
-            <label for="filtroCarrera">Carrera</label>
-            <select id="filtroCarrera">
-                <option value="all">Todas</option>
-            </select>
-        </div>
-        <div class="toolbar-acciones">
-            <button id="generar-pdf-btn" class="button-predeterminado">
-                <span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">picture_as_pdf</span>
-                Generar PDF
-            </button>
-        </div>
-        <span class="filtro-rango-hint">Un alumno con más de una carrera aparece una fila por carrera.</span>
+  <section class="card">
+    <div class="filtros">
+      <div class="field ancho">
+        <label for="buscador">Buscar</label>
+        <input type="search" id="buscador" class="form-control" placeholder="Apellido, nombre o DNI">
+      </div>
+      <div class="field">
+        <label for="filtroEstado">Estado de la carrera</label>
+        <select id="filtroEstado" class="form-control">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="field ancho">
+        <label for="filtroCarrera">Carrera</label>
+        <select id="filtroCarrera" class="form-control">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <button type="button" id="btnLimpiar" class="btn btn-ghost filtros-fin">Limpiar</button>
     </div>
+    <p class="helper reportes-ayuda" id="resumenListado">&nbsp;</p>
 
-    <div class="table-content-area">
-        <table id="tabla-alumnos">
-            <thead>
-                <tr>
-                    <th>Legajo</th>
-                    <th>Apellido y Nombre</th>
-                    <th>Documento</th>
-                    <th>Estado</th>
-                    <th>Carrera</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </div>
+    <table id="tablaAlumnos" data-orden="manual">
+      <thead>
+        <tr>
+          <th data-sort="legajo">Legajo</th>
+          <th data-sort="nombre">Alumno</th>
+          <th data-sort="dni">DNI</th>
+          <th data-sort="carrera">Carrera</th>
+          <th data-sort="estado">Estado</th>
+          <th data-sort="anio_ingreso" class="num">Ingreso</th>
+          <th>Contacto</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div id="paginador"></div>
+  </section>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/reportes.js' %}?v=4" defer></script>
+<script src="{% static 'shared/js/reportes_comun.js' %}?v=1"></script>
+<script src="{% static 'shared/js/reportes.js' %}?v=8"></script>
 {% endblock %}

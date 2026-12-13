@@ -1,147 +1,84 @@
+/*
+ * Reportes > Recaudación, con la comparación contra el mismo período del año
+ * anterior (REP-36).
+ */
 document.addEventListener("DOMContentLoaded", () => {
-    if (!getToken()) { logout(); return; }
+    const $ = (id) => document.getElementById(id);
+    const desde = $("recFechaDesde"), hasta = $("recFechaHasta"), comparar = $("chkComparar");
+    const hoy = hoyISO();
+    desde.value = `${hoy.slice(0, 4)}-01-01`;
+    hasta.value = hoy;
 
-    const API = "http://127.0.0.1:8000";
+    const filtros = () => ({ fecha_desde: desde.value, fecha_hasta: hasta.value });
+    const vacio = (columnas, texto) => `<tr><td colspan="${columnas}">${stateBox("vacio", texto, "")}</td></tr>`;
 
-    const fechaDesde = document.getElementById("recFechaDesde");
-    const fechaHasta = document.getElementById("recFechaHasta");
-    const btnCargar  = document.getElementById("btnCargarRecaudacion");
-    const btnCsv     = document.getElementById("btnCsvRecaudacion");
-    const btnPdf     = document.getElementById("btnPdfRecaudacion");
-
-    let ultimaData = null;
-
-    function fmtMoneda(n) {
-        return `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    function variacion(pct) {
+        if (pct === null || pct === undefined) return '<span class="dato-secundario">Sin base</span>';
+        const valor = `${pct > 0 ? "+" : ""}${Number(pct).toLocaleString("es-AR")} %`;
+        return pct < 0 ? `<span class="reportes-baja">${valor}</span>` : valor;
     }
 
-    function urlConRango(base) {
-        const url = new URL(`${API}${base}`);
-        if (fechaDesde.value) url.searchParams.set('fecha_desde', fechaDesde.value);
-        if (fechaHasta.value) url.searchParams.set('fecha_hasta', fechaHasta.value);
-        return url;
+    function textoComparacion(actual, anterior, pct, formato) {
+        if (!comparar.checked) return " ";
+        if (pct === null || pct === undefined) return `Año anterior: ${formato(anterior)}`;
+        const cuanto = Math.abs(pct).toLocaleString("es-AR");
+        if (pct === 0) return `Igual que el año anterior (${formato(anterior)})`;
+        return `${cuanto} % ${pct > 0 ? "más" : "menos"} que el año anterior (${formato(anterior)})`;
     }
 
     async function cargar() {
-        document.getElementById('kpiGridRecaudacion').classList.add('loading');
-        const resp = await authFetch(urlConRango('/api/preview_recaudacion/').toString());
-        document.getElementById('kpiGridRecaudacion').classList.remove('loading');
-
+        ["tablaPorMetodo", "tablaPorConcepto", "tablaPorCarrera"].forEach((id) => {
+            $(id).innerHTML = `<tr><td colspan="4">${stateBox("cargando", "Cargando…", "")}</td></tr>`;
+        });
+        const params = new URLSearchParams({ ...filtros(), comparar: comparar.checked ? "1" : "" });
+        const resp = await authFetch(`${API_REPORTES}/api/preview_recaudacion/?${params}`).catch(() => null);
         if (!resp || !resp.ok) {
-            showAlert("No se pudieron cargar los datos.", "error");
+            ["tablaPorMetodo", "tablaPorConcepto", "tablaPorCarrera"].forEach((id) => {
+                $(id).innerHTML = `<tr><td colspan="4">${stateBox("error", "No se pudieron cargar los datos.", "Volvé a intentar.")}</td></tr>`;
+            });
             return;
         }
         const data = await resp.json();
-        ultimaData = data;
+        const k = data.kpis, comp = data.comparacion;
+        const entero = (v) => Number(v || 0).toLocaleString("es-AR");
 
-        document.getElementById('recTotal').textContent = fmtMoneda(data.kpis.total_recaudado);
-        document.getElementById('recCantidad').textContent = data.kpis.cantidad_pagos;
-        document.getElementById('recTicket').textContent = fmtMoneda(data.kpis.ticket_promedio);
+        $("recTotal").textContent = fmtImporte(k.total_recaudado);
+        $("recCantidad").textContent = entero(k.cantidad_pagos);
+        $("recTicket").textContent = fmtImporte(k.ticket_promedio);
+        $("recTotalComp").textContent = comp ? textoComparacion(k.total_recaudado, comp.kpis.total_recaudado, comp.variacion.total_recaudado, fmtImporte) : " ";
+        $("recCantidadComp").textContent = comp ? textoComparacion(k.cantidad_pagos, comp.kpis.cantidad_pagos, comp.variacion.cantidad_pagos, entero) : " ";
+        $("recTicketComp").textContent = comp ? textoComparacion(k.ticket_promedio, comp.kpis.ticket_promedio, comp.variacion.ticket_promedio, fmtImporte) : " ";
 
-        const tMetodo = document.getElementById('tablaPorMetodo');
-        tMetodo.innerHTML = data.por_metodo.length
-            ? data.por_metodo.map(f => `<tr><td>${f.metodo}</td><td style="text-align:right;">${f.cantidad}</td><td style="text-align:right;">${fmtMoneda(f.monto)}</td><td style="text-align:right;">${f.pct}%</td></tr>`).join('')
-            : '<tr><td colspan="4">Sin pagos en el período.</td></tr>';
+        $("tablaPorMetodo").innerHTML = data.por_metodo.length
+            ? data.por_metodo.map((f) => `<tr><td>${escHtml(f.metodo)}</td><td class="num">${entero(f.cantidad)}</td><td class="num">${fmtImporte(f.monto)}</td><td class="num">${Number(f.pct || 0).toLocaleString("es-AR")} %</td></tr>`).join("")
+            : vacio(4, "Sin cobros en el período.");
+        $("tablaPorConcepto").innerHTML = data.por_concepto.length
+            ? data.por_concepto.map((f) => `<tr><td>${escHtml(f.concepto)}</td><td class="num">${fmtImporte(f.monto)}</td></tr>`).join("")
+            : vacio(2, "Sin cobros en el período.");
 
-        const tCarrera = document.getElementById('tablaPorCarrera');
-        tCarrera.innerHTML = data.por_carrera.length
-            ? data.por_carrera.map(f => `<tr><td>${f.carrera}</td><td style="text-align:right;">${fmtMoneda(f.monto)}</td></tr>`).join('')
-            : '<tr><td colspan="2">Sin datos en el período.</td></tr>';
-
-        const tConcepto = document.getElementById('tablaPorConcepto');
-        tConcepto.innerHTML = data.por_concepto.length
-            ? data.por_concepto.map(f => `<tr><td>${f.concepto}</td><td style="text-align:right;">${fmtMoneda(f.monto)}</td></tr>`).join('')
-            : '<tr><td colspan="2">Sin datos en el período.</td></tr>';
+        document.querySelectorAll("#tablaCarrera .col-comp").forEach((th) => th.classList.toggle("oculto", !comp));
+        $("notaCarrera").textContent = comp
+            ? `Año anterior: del ${fmtFecha(comp.desde)} al ${fmtFecha(comp.hasta)}.`
+            : " ";
+        $("tablaPorCarrera").innerHTML = data.por_carrera.length
+            ? data.por_carrera.map((f) => `
+                <tr>
+                  <td>${escHtml(f.carrera)}</td>
+                  <td class="num">${fmtImporte(f.monto)}</td>
+                  ${comp ? `<td class="num">${fmtImporte(f.monto_anterior)}</td><td class="num">${variacion(f.variacion)}</td>` : ""}
+                </tr>`).join("")
+            : vacio(comp ? 4 : 2, "Sin cobros en el período.");
     }
 
-    function rangoValido() {
-        if (fechaDesde.value && fechaHasta.value && fechaDesde.value > fechaHasta.value) {
-            showAlert('"Desde" no puede ser posterior a "Hasta".', 'error');
-            return false;
-        }
-        return true;
-    }
-
-    btnCargar.addEventListener("click", () => { if (rangoValido()) cargar(); });
-
-    // Auto-actualiza al cambiar cualquiera de las fechas (sin tener que
-    // apretar "Cargar") — silencioso si el rango quedó invertido a mitad de
-    // tipeo, el aviso con showAlert queda solo para el click explícito.
-    [fechaDesde, fechaHasta].forEach(input => {
-        input.addEventListener("change", () => {
-            const invertido = fechaDesde.value && fechaHasta.value && fechaDesde.value > fechaHasta.value;
-            if (!invertido) cargar();
-        });
+    [desde, hasta].forEach((input) => input.addEventListener("change", () => {
+        if (desde.value && hasta.value && rangoValido(desde, hasta)) cargar();
+    }));
+    comparar.addEventListener("change", cargar);
+    $("btnPdf").addEventListener("click", (e) => {
+        if (rangoValido(desde, hasta)) descargarReporte("/api/generar_pdf_recaudacion/", filtros(), "recaudacion.pdf", e.currentTarget);
     });
-
-    btnPdf.addEventListener("click", async () => {
-        if (!rangoValido()) return;
-        const textoOriginal = btnPdf.innerHTML;
-        btnPdf.disabled = true;
-        btnPdf.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
-        try {
-            const resp = await authFetch(urlConRango('/api/generar_pdf_recaudacion/').toString());
-            if (!resp || !resp.ok) {
-                showAlert("No se pudo generar el PDF.", "error");
-                return;
-            }
-            const blob = await resp.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = 'recaudacion.pdf';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(blobUrl);
-        } finally {
-            btnPdf.disabled = false;
-            btnPdf.innerHTML = textoOriginal;
-        }
-    });
-
-    function filaCsv(arr) {
-        // ";" porque Excel en configuración regional es-AR/es-ES usa la coma
-        // como separador decimal y por lo tanto espera ";" entre columnas.
-        return arr.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';');
-    }
-
-    btnCsv.addEventListener("click", () => {
-        if (!ultimaData) {
-            showAlert("Todavía no hay datos cargados para exportar.", "error");
-            return;
-        }
-        const grupos = [];
-
-        const kpis = [['KPI', 'Valor']];
-        kpis.push(['Total recaudado', ultimaData.kpis.total_recaudado]);
-        kpis.push(['Cantidad de pagos', ultimaData.kpis.cantidad_pagos]);
-        kpis.push(['Ticket promedio', ultimaData.kpis.ticket_promedio]);
-        grupos.push(kpis);
-
-        const porMetodo = [['Método', 'Cantidad', 'Monto', '%']];
-        ultimaData.por_metodo.forEach(f => porMetodo.push([f.metodo, f.cantidad, f.monto, f.pct]));
-        grupos.push(porMetodo);
-
-        const porCarrera = [['Carrera', 'Monto']];
-        ultimaData.por_carrera.forEach(f => porCarrera.push([f.carrera, f.monto]));
-        grupos.push(porCarrera);
-
-        const porConcepto = [['Concepto', 'Monto']];
-        ultimaData.por_concepto.forEach(f => porConcepto.push([f.concepto, f.monto]));
-        grupos.push(porConcepto);
-
-        const texto = grupos.map(filas => filas.map(filaCsv).join('\n')).join('\n\n');
-        // BOM para que Excel detecte UTF-8 (si no, asume ANSI y rompe los acentos).
-        const blob = new Blob(['﻿' + texto], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'recaudacion.csv';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
+    $("btnExcel").addEventListener("click", (e) => {
+        if (rangoValido(desde, hasta)) descargarExcel("recaudacion", filtros(), "recaudacion.xlsx", e.currentTarget);
     });
 
     cargar();

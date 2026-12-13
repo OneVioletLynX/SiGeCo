@@ -1,255 +1,140 @@
+/*
+ * Reportes > Cuotas por carrera (antes "Bonos cooperadores", REP-43).
+ * Dos vistas: resumen por carrera en un período y meses pagados por alumno.
+ */
 document.addEventListener("DOMContentLoaded", () => {
-    if (!getToken()) { logout(); return; }
+    const $ = (id) => document.getElementById(id);
+    const COLUMNAS_RESUMEN = 6;
 
-    const API = "http://127.0.0.1:8000";
-
-    const filtroCarrera    = document.getElementById("filtroCarrera");
-    const filtroAnio       = document.getElementById("filtroAnio");
-    const chkIngresantes   = document.getElementById("chkIngresantes");
-    const btnCargar        = document.getElementById("btnCargar");
-    const matrizArea       = document.getElementById("matrizArea");
-    const matrizMensaje    = document.getElementById("matrizMensaje");
-    const matrizMensajeTexto = document.getElementById("matrizMensajeTexto");
-    const matrizMensajeIcon  = document.getElementById("matrizMensajeIcon");
-    const matrizHead       = document.getElementById("matrizHead");
-    const matrizBody       = document.getElementById("matrizBody");
-
-    // ── Año: desde 2020 hasta año actual + 1 ──
-    const anioActual = new Date().getFullYear();
-    for (let y = anioActual + 1; y >= 2020; y--) {
-        const opt = document.createElement("option");
-        opt.value = y;
-        opt.textContent = y;
-        if (y === anioActual) opt.selected = true;
-        filtroAnio.appendChild(opt);
-    }
-
-    // ── Carreras ──
-    async function cargarCarreras() {
-        const resp = await authFetch(`${API}/api/carreras/`);
-        if (!resp || !resp.ok) return;
-        const carreras = await resp.json();
-        carreras.forEach(c => {
-            const opt = document.createElement("option");
-            opt.value = c.id_carrera;
-            opt.textContent = c.descripcion;
-            filtroCarrera.appendChild(opt);
+    // ---------- Pestañas ----------
+    document.querySelectorAll(".reportes-tabs button").forEach((b) => b.addEventListener("click", () => {
+        document.querySelectorAll(".reportes-tabs button").forEach((o) => {
+            o.classList.toggle("active", o === b);
+            o.setAttribute("aria-selected", o === b ? "true" : "false");
         });
-    }
+        document.querySelectorAll(".reportes-panel").forEach((p) => p.classList.toggle("oculto", p.id !== b.dataset.tab));
+    }));
 
-    filtroCarrera.addEventListener("change", () => {
-        btnCargar.disabled = !filtroCarrera.value;
-        if (filtroCarrera.value) cargarMatriz();
-    });
+    // ---------- Resumen por carrera ----------
+    const desde = $("resFechaDesde"), hasta = $("resFechaHasta");
+    const hoy = hoyISO();
+    desde.value = `${hoy.slice(0, 4)}-01-01`;
+    hasta.value = hoy;
 
-    // ── Mostrar mensaje ──
-    function setMensaje(texto, icono = "receipt_long") {
-        matrizArea.style.display = "none";
-        matrizMensaje.style.display = "block";
-        matrizMensajeTexto.textContent = texto;
-        matrizMensajeIcon.textContent  = icono;
-    }
-
-    // ── Cargar y renderizar matriz ──
-    async function cargarMatriz() {
-        const carreraId    = filtroCarrera.value;
-        const anio         = filtroAnio.value;
-        const ingresantes  = chkIngresantes.checked;
-
-        if (!carreraId) { setMensaje("Seleccioná una carrera para ver los datos."); return; }
-
-        setMensaje("Cargando...", "hourglass_empty");
-
-        const url = new URL(`${API}/api/bonos_matriz/`);
-        url.searchParams.set("carrera",     carreraId);
-        url.searchParams.set("anio",        anio);
-        url.searchParams.set("ingresantes", ingresantes);
-
-        const resp = await authFetch(url.toString());
-        if (!resp || !resp.ok) {
-            showAlert("No se pudieron cargar los datos.", "error");
-            setMensaje("Error al cargar los datos.", "error_outline");
-            return;
-        }
-
-        const data = await resp.json();
-
-        if (!data.alumnos || !data.alumnos.length) {
-            setMensaje("Sin alumnos para los filtros seleccionados.", "people");
-            return;
-        }
-
-        renderMatriz(data, anio);
-    }
-
-    function renderMatriz(data, anio) {
-        const { meses, alumnos } = data;
-        // Abreviar nombres de mes (primeras 3 letras)
-        const mesAbrev = meses.map(m => m.slice(0, 3));
-
-        // ── Header ──
-        matrizHead.innerHTML = "";
-        const trH = document.createElement("tr");
-        trH.innerHTML = `
-            <th style="text-align:left; min-width:70px;">Legajo</th>
-            <th style="text-align:left; min-width:200px;">Alumno</th>
-            ${mesAbrev.map(m => `<th class="col-mes" data-no-sort>${m}</th>`).join("")}
-            <th class="col-mes" style="min-width:52px; color:var(--color-primary);">Total</th>
-        `;
-        matrizHead.appendChild(trH);
-
-        // ── Body ──
-        matrizBody.innerHTML = "";
-        alumnos.forEach(a => {
-            const tr = document.createElement("tr");
-            if (a.es_ingresante) tr.classList.add("fila-ingresante");
-
-            const celdaMeses = a.pagos
-                .map(p => p
-                    ? `<td class="col-mes"><span class="pago-si">✓</span></td>`
-                    : `<td class="col-mes"><span class="pago-no">−</span></td>`)
-                .join("");
-
-            const badgeIng = a.es_ingresante
-                ? `<span class="badge-ingresante">ingresante</span>`
-                : "";
-
-            tr.innerHTML = `
-                <td class="col-legajo">${a.legajo}</td>
-                <td class="col-nombre" data-sort-value="${a.nombre}">${a.nombre}${badgeIng}</td>
-                ${celdaMeses}
-                <td class="col-total" data-sort-value="${a.total_pagados}">${a.total_pagados}/${meses.length}</td>
-            `;
-            matrizBody.appendChild(tr);
-        });
-
-        matrizMensaje.style.display = "none";
-        matrizArea.style.display    = "block";
-    }
-
-    btnCargar.addEventListener("click", cargarMatriz);
-
-    // ── Recargar al cambiar año o checkbox sin resetear filtros ──
-    filtroAnio.addEventListener("change", () => {
-        if (filtroCarrera.value) cargarMatriz();
-    });
-    chkIngresantes.addEventListener("change", () => {
-        if (filtroCarrera.value) cargarMatriz();
-    });
-
-    // ── Inicio ──
-    setMensaje("Seleccioná una carrera y un año para ver los datos.");
-    cargarCarreras();
-
-    // ==========================================
-    // TABS (Matriz de pagos / Resumen por carrera)
-    // ==========================================
-    const tabs = document.querySelectorAll(".tab-btn");
-    const contents = document.querySelectorAll(".tab-content");
-    let resumenCargadoUnaVez = false;
-
-    tabs.forEach(tab => {
-        tab.addEventListener("click", () => {
-            tabs.forEach(t => t.classList.remove("active"));
-            tab.classList.add("active");
-            contents.forEach(c => c.classList.remove("active"));
-            const target = document.getElementById(tab.dataset.tab);
-            if (target) target.classList.add("active");
-
-            if (tab.dataset.tab === "tabResumen" && !resumenCargadoUnaVez) {
-                resumenCargadoUnaVez = true;
-                cargarResumen();
-            }
-        });
-    });
-
-    // ==========================================
-    // RESUMEN POR CARRERA (bonos_por_carrera_data)
-    // ==========================================
-    const resFechaDesde   = document.getElementById("resFechaDesde");
-    const resFechaHasta   = document.getElementById("resFechaHasta");
-    const btnCargarResumen = document.getElementById("btnCargarResumen");
-    const btnPdfResumen    = document.getElementById("btnPdfResumen");
-    const resumenBody      = document.getElementById("resumenBody");
-
-    function fmtMoneda(n) {
-        return `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    }
-
-    function urlResumen(base) {
-        const url = new URL(`${API}${base}`);
-        if (resFechaDesde.value) url.searchParams.set('fecha_desde', resFechaDesde.value);
-        if (resFechaHasta.value) url.searchParams.set('fecha_hasta', resFechaHasta.value);
-        return url;
-    }
+    const filtrosResumen = () => ({ fecha_desde: desde.value, fecha_hasta: hasta.value });
+    const filaEstado = (html) => `<tr><td colspan="${COLUMNAS_RESUMEN}">${html}</td></tr>`;
 
     async function cargarResumen() {
-        resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>`;
-        const resp = await authFetch(urlResumen('/api/preview_bonos/').toString());
+        $("resumenPie").innerHTML = "";
+        $("resumenBody").innerHTML = filaEstado(stateBox("cargando", "Cargando…", ""));
+        const params = new URLSearchParams(filtrosResumen());
+        const resp = await authFetch(`${API_REPORTES}/api/preview_bonos/?${params}`).catch(() => null);
         if (!resp || !resp.ok) {
-            resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">No se pudieron cargar los datos.</td></tr>`;
+            $("resumenBody").innerHTML = filaEstado(stateBox("error", "No se pudo cargar el resumen.", "Volvé a intentar."));
+            return;
+        }
+        const filas = await resp.json();
+        if (!filas.length) {
+            $("resumenBody").innerHTML = filaEstado(stateBox("vacio", "No hubo cobros en el período.", "Probá con otras fechas."));
+            return;
+        }
+        $("resumenBody").innerHTML = filas.map((f) => `
+            <tr>
+              <td>${escHtml(f.carrera)}</td>
+              <td class="num">${Number(f.bonos_cobrados) || 0}</td>
+              <td class="num">${fmtImporte(f.monto_bonos_total)}</td>
+              <td class="num">${fmtImporte(f.vencidos)}</td>
+              <td class="num">${fmtImporte(f.inscripciones)}</td>
+              <td class="num"><strong>${fmtImporte(f.total_cobrado)}</strong></td>
+            </tr>`).join("");
+        const suma = (clave) => filas.reduce((t, f) => t + Number(f[clave] || 0), 0);
+        $("resumenPie").innerHTML = `
+            <tr>
+              <th>Total</th>
+              <th class="num">${suma("bonos_cobrados")}</th>
+              <th class="num">${fmtImporte(suma("monto_bonos_total"))}</th>
+              <th class="num">${fmtImporte(suma("vencidos"))}</th>
+              <th class="num">${fmtImporte(suma("inscripciones"))}</th>
+              <th class="num">${fmtImporte(suma("total_cobrado"))}</th>
+            </tr>`;
+    }
+
+    [desde, hasta].forEach((input) => input.addEventListener("change", () => {
+        if (desde.value && hasta.value && rangoValido(desde, hasta)) cargarResumen();
+    }));
+    $("btnPdfResumen").addEventListener("click", (e) => {
+        if (rangoValido(desde, hasta)) descargarReporte("/api/generar_pdf_bonos/", filtrosResumen(), "cuotas_por_carrera.pdf", e.currentTarget);
+    });
+    $("btnExcelResumen").addEventListener("click", (e) => {
+        if (rangoValido(desde, hasta)) descargarExcel("cuotas", filtrosResumen(), "cuotas_por_carrera.xlsx", e.currentTarget);
+    });
+
+    // ---------- Meses pagados por alumno ----------
+    const carrera = $("filtroCarrera"), anio = $("filtroAnio"), ingresantes = $("chkIngresantes");
+    const cuerpo = $("matrizBody"), cabecera = $("matrizHead");
+    const anioActual = Number(hoy.slice(0, 4));
+    anio.add(new Option(anioActual, anioActual));
+
+    function mensajeMatriz(html) {
+        cabecera.innerHTML = "";
+        cuerpo.innerHTML = `<tr><td>${html}</td></tr>`;
+    }
+
+    // REP-45: solo los años con cuotas de esa carrera, sin años futuros
+    function ponerAnios(anios) {
+        const elegido = anio.value;
+        anio.innerHTML = "";
+        (anios && anios.length ? anios : [anioActual]).forEach((a) => anio.add(new Option(a, a)));
+        if ([...anio.options].some((o) => o.value === elegido)) anio.value = elegido;
+    }
+
+    const filtrosMatriz = () => ({ carrera: carrera.value, anio: anio.value, ingresantes: ingresantes.checked ? "true" : "false" });
+
+    async function cargarMatriz() {
+        $("btnExcelMatriz").disabled = !carrera.value;
+        if (!carrera.value) {
+            mensajeMatriz(stateBox("vacio", "Elegí una carrera.", "Vas a ver qué meses pagó cada alumno en el año."));
+            return;
+        }
+        mensajeMatriz(stateBox("cargando", "Cargando…", ""));
+        const params = new URLSearchParams(filtrosMatriz());
+        const resp = await authFetch(`${API_REPORTES}/api/bonos_matriz/?${params}`).catch(() => null);
+        if (!resp || !resp.ok) {
+            mensajeMatriz(stateBox("error", "No se pudieron cargar los pagos.", "Volvé a intentar."));
             return;
         }
         const data = await resp.json();
-        if (!data || !data.length) {
-            resumenBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Sin datos para el período seleccionado.</td></tr>`;
+        ponerAnios(data.anios);
+        if (!data.alumnos.length) {
+            mensajeMatriz(stateBox("vacio", "No hay alumnos para mostrar.", "Nadie estaba activo ni pagó cuotas de esta carrera ese año."));
             return;
         }
-        resumenBody.innerHTML = data.map(fila => `
+        cabecera.innerHTML = `<tr>
+            <th>Legajo</th><th>Alumno</th>
+            ${data.meses.map((m) => `<th class="mes" title="${escHtml(m)}">${escHtml(m.slice(0, 3))}</th>`).join("")}
+            <th class="num">Pagadas</th></tr>`;
+        cuerpo.innerHTML = data.alumnos.map((a) => `
             <tr>
-                <td>${fila.carrera}</td>
-                <td style="text-align:right;">${fila.bonos_cobrados}</td>
-                <td style="text-align:right;">${fmtMoneda(fila.monto_bonos_total)}</td>
-                <td style="text-align:right;">${fmtMoneda(fila.vencidos)}</td>
-                <td style="text-align:right;">${fmtMoneda(fila.inscripciones)}</td>
-                <td style="text-align:right; font-weight:700; color:var(--color-primary);">${fmtMoneda(fila.total_cobrado)}</td>
-            </tr>
-        `).join("");
+              <td><span class="dato-secundario">${escHtml(a.legajo)}</span></td>
+              <td><a href="/alumnos/${encodeURIComponent(a.id_alumno)}/">${escHtml(a.nombre)}</a>
+                  ${a.es_ingresante ? '<span class="chip chip-info"><span class="dot"></span>Ingresante</span>' : ""}</td>
+              ${(a.estados || a.pagos.map(p => p ? "pagada" : null)).map((e, i) => e === "pagada"
+                  ? `<td class="mes"><span class="material-icons reportes-pagada" title="${escHtml(data.meses[i])}: pagada" aria-label="Pagada">check_circle</span></td>`
+                  : e === "parcial"
+                  ? `<td class="mes"><span class="material-icons reportes-parcial" title="${escHtml(data.meses[i])}: pago parcial, queda saldo" aria-label="Pago parcial">timelapse</span></td>`
+                  : `<td class="mes"><span class="reportes-sin-pago" aria-label="Sin pago">·</span></td>`).join("")}
+              <td class="num"><strong>${a.total_pagados}</strong>${a.total_parciales ? `<span class="dato-secundario">${a.total_parciales} parcial${a.total_parciales === 1 ? "" : "es"}</span>` : ""}</td>
+            </tr>`).join("");
     }
 
-    function rangoValido() {
-        if (resFechaDesde.value && resFechaHasta.value && resFechaDesde.value > resFechaHasta.value) {
-            showAlert('"Desde" no puede ser posterior a "Hasta".', 'error');
-            return false;
-        }
-        return true;
-    }
-
-    btnCargarResumen.addEventListener("click", () => { if (rangoValido()) cargarResumen(); });
-
-    // Auto-actualiza al cambiar cualquiera de las fechas (sin tener que
-    // apretar "Cargar") — silencioso si el rango quedó invertido a mitad de
-    // tipeo, el aviso con showAlert queda solo para el click explícito.
-    [resFechaDesde, resFechaHasta].forEach(input => {
-        input.addEventListener("change", () => {
-            const invertido = resFechaDesde.value && resFechaHasta.value && resFechaDesde.value > resFechaHasta.value;
-            if (!invertido) cargarResumen();
-        });
+    carrera.addEventListener("change", cargarMatriz);
+    anio.addEventListener("change", cargarMatriz);
+    ingresantes.addEventListener("change", cargarMatriz);
+    $("btnExcelMatriz").addEventListener("click", (e) => {
+        descargarExcel("cuotas-por-mes", filtrosMatriz(), `cuotas_por_mes_${anio.value}.xlsx`, e.currentTarget);
     });
 
-    btnPdfResumen.addEventListener("click", async () => {
-        if (!rangoValido()) return;
-        const textoOriginal = btnPdfResumen.innerHTML;
-        btnPdfResumen.disabled = true;
-        btnPdfResumen.innerHTML = '<span class="material-icons">hourglass_empty</span> Generando…';
-        try {
-            const resp = await authFetch(urlResumen('/api/generar_pdf_bonos/').toString());
-            if (!resp || !resp.ok) {
-                showAlert("No se pudo generar el PDF.", "error");
-                return;
-            }
-            const blob = await resp.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = 'bonos_por_carrera.pdf';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(blobUrl);
-        } finally {
-            btnPdfResumen.disabled = false;
-            btnPdfResumen.innerHTML = textoOriginal;
-        }
-    });
+    cargarCarreras(carrera);
+    mensajeMatriz(stateBox("vacio", "Elegí una carrera.", "Vas a ver qué meses pagó cada alumno en el año."));
+    cargarResumen();
 });

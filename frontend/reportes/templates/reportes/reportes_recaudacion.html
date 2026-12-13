@@ -4,119 +4,82 @@
 {% block title %}Recaudación{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=10">
 {% endblock %}
 
 {% block content %}
-<div class="table-wrapper">
+<div class="reportes-page">
 
-    <div class="form-header">
-        <h1>Recaudación</h1>
-        <a href="{% url 'reportes:reportes_index' %}" class="btn-secundario">← Reportes</a>
+  <header class="page-header">
+    <div>
+      <h1>Recaudación</h1>
+      <p class="contexto">Lo cobrado en un período, por medio de pago, carrera y concepto. Sin pagos anulados.</p>
     </div>
+    <div class="acciones">
+      <button type="button" class="btn btn-secondary" id="btnExcel">
+        <span class="material-icons">table_view</span> Excel
+      </button>
+      <button type="button" class="btn btn-primary" id="btnPdf">
+        <span class="material-icons">picture_as_pdf</span> PDF
+      </button>
+    </div>
+  </header>
 
-    <div class="filtro-rango-toolbar">
-        <div class="field-inline">
-            <label for="recFechaDesde">Desde</label>
-            <input type="date" id="recFechaDesde">
-        </div>
-        <div class="field-inline">
-            <label for="recFechaHasta">Hasta</label>
-            <input type="date" id="recFechaHasta">
-        </div>
-        <button type="button" class="btn-secundario" id="btnCargarRecaudacion">
-            <span class="material-icons">filter_alt</span>
-            Cargar
-        </button>
-        <button type="button" class="btn-secundario" id="btnCsvRecaudacion">
-            <span class="material-icons">table_view</span>
-            Exportar CSV
-        </button>
-        <button type="button" class="button-predeterminado" id="btnPdfRecaudacion">
-            <span class="material-icons">picture_as_pdf</span>
-            Generar PDF
-        </button>
-        <span class="filtro-rango-hint">Ingresos por período, método de pago, carrera y concepto. Por defecto: desde el 1° de enero hasta hoy.</span>
+  <section class="card reportes-filtros">
+    <div class="filtros">
+      <div class="field">
+        <label for="recFechaDesde">Desde</label>
+        <input type="date" id="recFechaDesde" class="form-control">
+      </div>
+      <div class="field">
+        <label for="recFechaHasta">Hasta</label>
+        <input type="date" id="recFechaHasta" class="form-control">
+      </div>
+      <label class="check">
+        <input type="checkbox" id="chkComparar" checked> Comparar con el mismo período del año anterior
+      </label>
     </div>
+  </section>
 
-    <div class="kpi-grid" id="kpiGridRecaudacion">
-        <div class="kpi-card">
-            <div class="kpi-icon kpi-icon-success">
-                <span class="material-icons">payments</span>
-            </div>
-            <div class="kpi-info">
-                <span class="kpi-value" id="recTotal">—</span>
-                <span class="kpi-label">Total recaudado</span>
-            </div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-icon kpi-icon-info">
-                <span class="material-icons">receipt_long</span>
-            </div>
-            <div class="kpi-info">
-                <span class="kpi-value" id="recCantidad">—</span>
-                <span class="kpi-label">Cantidad de pagos</span>
-            </div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-icon kpi-icon-accent">
-                <span class="material-icons">confirmation_number</span>
-            </div>
-            <div class="kpi-info">
-                <span class="kpi-value" id="recTicket">—</span>
-                <span class="kpi-label">Ticket promedio</span>
-            </div>
-        </div>
-    </div>
+  <div class="kpi-fila">
+    <div class="kpi-card"><p class="etiqueta">Total recaudado</p><p class="numero" id="recTotal">—</p><p class="contexto" id="recTotalComp">&nbsp;</p></div>
+    <div class="kpi-card"><p class="etiqueta">Cobros</p><p class="numero" id="recCantidad">—</p><p class="contexto" id="recCantidadComp">&nbsp;</p></div>
+    <div class="kpi-card"><p class="etiqueta">Cobro promedio</p><p class="numero" id="recTicket">—</p><p class="contexto" id="recTicketComp">&nbsp;</p></div>
+  </div>
 
-    <div class="seccion-subtitulo">
-        <span class="material-icons">payments</span>
-        Por método de pago
-    </div>
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr><th>Método</th><th style="text-align:right;">Cantidad</th><th style="text-align:right;">Monto</th><th style="text-align:right;">%</th></tr>
-            </thead>
-            <tbody id="tablaPorMetodo">
-                <tr><td colspan="4">Cargando…</td></tr>
-            </tbody>
-        </table>
-    </div>
+  <div class="reportes-columnas">
+    <section class="card">
+      <div class="reportes-card-encabezado"><h2 class="reportes-titulo">Por medio de pago</h2></div>
+      <table id="tablaMetodo">
+        <thead><tr><th>Medio de pago</th><th class="num">Cobros</th><th class="num">Importe</th><th class="num">% del total</th></tr></thead>
+        <tbody id="tablaPorMetodo"></tbody>
+      </table>
+    </section>
 
-    <div class="seccion-subtitulo">
-        <span class="material-icons">school</span>
-        Por carrera
-    </div>
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr><th>Carrera</th><th style="text-align:right;">Monto</th></tr>
-            </thead>
-            <tbody id="tablaPorCarrera">
-                <tr><td colspan="2">Cargando…</td></tr>
-            </tbody>
-        </table>
-    </div>
+    <section class="card">
+      <div class="reportes-card-encabezado"><h2 class="reportes-titulo">Por concepto</h2></div>
+      <table id="tablaConcepto">
+        <thead><tr><th>Concepto</th><th class="num">Importe</th></tr></thead>
+        <tbody id="tablaPorConcepto"></tbody>
+      </table>
+    </section>
 
-    <div class="seccion-subtitulo">
-        <span class="material-icons">receipt_long</span>
-        Por concepto
-    </div>
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr><th>Concepto</th><th style="text-align:right;">Monto</th></tr>
-            </thead>
-            <tbody id="tablaPorConcepto">
-                <tr><td colspan="2">Cargando…</td></tr>
-            </tbody>
-        </table>
-    </div>
+    <section class="card reportes-columnas-ancho">
+      <div class="reportes-card-encabezado">
+        <h2 class="reportes-titulo">Por carrera</h2>
+        <p class="reportes-nota" id="notaCarrera">&nbsp;</p>
+      </div>
+      <table id="tablaCarrera">
+        <thead><tr><th>Carrera</th><th class="num">Importe</th><th class="num col-comp">Año anterior</th><th class="num col-comp">Variación</th></tr></thead>
+        <tbody id="tablaPorCarrera"></tbody>
+      </table>
+    </section>
+  </div>
 
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'shared/js/reportes_recaudacion.js' %}?v=3" defer></script>
+<script src="{% static 'shared/js/reportes_comun.js' %}?v=1"></script>
+<script src="{% static 'shared/js/reportes_recaudacion.js' %}?v=5"></script>
 {% endblock %}

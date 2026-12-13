@@ -1,375 +1,65 @@
-/* ========================================
-   TABS — pill style
-======================================== */
-.tab-buttons {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.75rem;
-  background: #f3f4f6;
-  border-radius: 12px;
-  padding: 5px;
-  width: fit-content;
-}
+/*
+ * Estadísticas y Reportes. Solo disposición: los componentes (tarjetas,
+ * filtros, tablas, chips, pestañas, indicadores) son los de style.css.
+ */
+.reportes-page { display: flex; flex-direction: column; gap: 20px; }
+.reportes-page > * { margin: 0; }
+.reportes-page .kpi-fila { margin-bottom: 0; }
 
-.tab-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: transparent;
-  border: none;
-  padding: 0.5rem 1.1rem;
-  border-radius: 9px;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.88rem;
-  color: #6b7280;
-  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
-  white-space: nowrap;
-}
+.reportes-tabs { align-self: flex-start; }
 
-.tab-btn .material-icons {
-  font-size: 1.1rem;
-}
-
-.tab-btn:hover {
-  background: #e5e7eb;
-  color: #374151;
-}
-
-.tab-btn.active {
-  background: #fff;
-  color: var(--color-primary);
-  box-shadow: var(--shadow-soft);
-}
-
-.tab-content {
-  display: none;
-  animation: fadeIn 0.25s ease;
-}
-
-.tab-content.active {
-  display: block;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0);   }
-}
-
-/* ========================================
-   KPI GRID
-======================================== */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.kpi-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  background: #fff;
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  padding: 1.1rem 1.25rem;
-  box-shadow: var(--shadow-soft);
-  transition: box-shadow 0.15s, transform 0.15s;
-}
-
-.kpi-card:hover {
-  box-shadow: var(--shadow-hover);
-  transform: translateY(-2px);
-}
-
-.kpi-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.kpi-icon .material-icons {
-  font-size: 1.5rem;
-}
-
-/* Variantes de color del ícono KPI — usan los tokens de style.css donde existen;
-   accent/pink no tienen token propio documentado todavía, quedan como color fijo. */
-.kpi-icon-success { background: var(--color-success-light); color: var(--color-success-dark); }
-.kpi-icon-info     { background: var(--color-info-light);    color: var(--color-info-dark); }
-.kpi-icon-danger   { background: var(--color-danger-light);  color: var(--color-danger); }
-.kpi-icon-warning  { background: var(--color-warning-light); color: var(--color-warning); }
-.kpi-icon-accent   { background: #ede9fe; color: #7c3aed; }
-.kpi-icon-pink     { background: #fce7f3; color: #db2777; }
-
-.kpi-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.kpi-value {
-  font-size: 1.55rem;
-  font-weight: 800;
-  color: var(--text-title-color);
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kpi-label {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  font-weight: 600;
-  margin-top: 0.2rem;
-  line-height: 1.3;
-}
-
-/* ========================================
-   SEPARADOR DE SECCIÓN
-======================================== */
-.seccion-subtitulo {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  margin-bottom: 1rem;
-  padding-top: 0.25rem;
-}
-
-.seccion-subtitulo .material-icons {
-  font-size: 1rem;
-  color: var(--color-primary);
-  opacity: 0.7;
-}
-
-/* ========================================
-   CHART GRID — 2 columnas
-======================================== */
-.chart-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.25rem;
-  margin-bottom: 2rem;
-}
-
-.chart {
-  background: #fff;
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  height: 320px;
-  box-shadow: var(--shadow-soft);
-}
-
-/* ========================================
-   RESPONSIVE
-======================================== */
-@media (max-width: 900px) {
-  .chart-grid-2 {
-    grid-template-columns: 1fr;
-  }
-  .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 560px) {
-  .tab-buttons {
-    width: 100%;
-  }
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ========================================
-   TABLA (reportes de alumnos / bonos)
-======================================== */
-.table-container {
-  background: #fff;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 1rem;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-}
-
-.table-container h3 {
-  margin-bottom: 0.8rem;
-  color: var(--color-primary);
-}
-
-.table-container table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.table-container th,
-.table-container td {
-  padding: 0.6rem 0.8rem;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.table-container th {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.table-container tbody tr:hover {
-  background: var(--background-hover);
-}
-
-/* ========================================
-   TOOLBAR EXPORTAR (form-header)
-======================================== */
-.export-buttons {
-  display: flex;
-  gap: 0.6rem;
-}
-
-/* ========================================
-   TOOLBAR DE RANGO DE FECHAS (Contabilidad)
-======================================== */
-.filtro-rango-toolbar {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  background: #fff;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  margin-bottom: 1.25rem;
-}
-
-.filtro-rango-toolbar .field-inline {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.filtro-rango-toolbar label {
-  font-size: 0.72rem;
+/* Título chico que agrupa un bloque ("Este año", "Cobranza") */
+.reportes-subtitulo {
+  margin: 4px 0 -8px;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
-.filtro-rango-toolbar input[type="date"],
-.filtro-rango-toolbar input[type="text"],
-.filtro-rango-toolbar select {
-  height: 36px;
-  padding: 0 10px;
-  border: 1.5px solid var(--border-color);
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 0.85rem;
-  background: #fff;
+.reportes-panel { display: flex; flex-direction: column; gap: 20px; }
+
+/* Filtros sueltos (sin grilla debajo) */
+.reportes-filtros { padding-bottom: 12px; }
+.reportes-filtros .helper, .reportes-ayuda { margin: 0; padding: 0 20px 12px; }
+.reportes-descargas { display: flex; gap: 8px; }
+.reportes-periodo { font-size: 0.8125rem; color: var(--text-muted); }
+.reportes-periodo:empty { display: none; }
+
+/* Tarjeta con título y gráfico */
+.reportes-bloque { padding: 20px; }
+.reportes-titulo { margin: 0; font-size: 0.9375rem; font-weight: 800; color: var(--text-title-color); }
+.reportes-nota { margin: 2px 0 12px; font-size: 0.8125rem; color: var(--text-muted); }
+.reportes-card-encabezado { padding: 16px 20px 4px; }
+.reportes-card-encabezado .reportes-nota { margin-bottom: 8px; }
+
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+.graficos .ancho { grid-column: 1 / -1; }
+.grafico { height: 300px; width: 100%; }
+.grafico.grafico-vacio { height: auto; }
+
+/* Tablas lado a lado en pantallas anchas */
+.reportes-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; align-items: start; }
+.reportes-columnas-ancho { grid-column: 1 / -1; }
+
+.reportes-baja { color: var(--color-danger-text); }
+
+/* Meses pagados por alumno */
+.reportes-desplazable { overflow-x: auto; }
+.reportes-matriz { min-width: 900px; }
+.reportes-matriz th.mes, .reportes-matriz td.mes { width: 44px; padding-left: 4px; padding-right: 4px; text-align: center; }
+.reportes-matriz .chip { margin-left: 6px; }
+.reportes-pagada { font-size: 18px; color: var(--color-success-dark); vertical-align: middle; }
+.reportes-parcial { font-size: 18px; color: var(--color-warning-dark); vertical-align: middle; }
+.reportes-sin-pago { color: var(--text-muted); }
+
+@media (max-width: 720px) {
+  .graficos, .reportes-columnas { grid-template-columns: 1fr; }
 }
 
-.filtro-rango-toolbar input[type="text"] {
-  min-width: 220px;
-}
-
-.filtro-rango-toolbar .toolbar-acciones {
-  display: flex;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
-.filtro-rango-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-left: auto;
-  align-self: center;
-}
-
-/* ========================================
-   DELTA INTERANUAL EN KPI
-======================================== */
-.kpi-delta {
-  display: inline-flex;
-  align-items: center;
-  font-weight: 700;
-}
-
-.kpi-delta.up {
-  color: var(--color-success-dark);
-}
-
-.kpi-delta.down {
-  color: var(--color-danger);
-}
-
-/* ========================================
-   ESTADO DE CARGA
-======================================== */
-.kpi-grid.loading .kpi-value,
-.chart-grid-2.loading .chart {
-  position: relative;
-  color: transparent;
-  overflow: hidden;
-}
-
-.kpi-grid.loading .kpi-value::after,
-.chart-grid-2.loading .chart::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
-  background-size: 200% 100%;
-  animation: skeleton-pulse 1.2s ease-in-out infinite;
-  border-radius: inherit;
-}
-
-.kpi-grid.loading .kpi-value::after {
-  border-radius: 4px;
-}
-
-@keyframes skeleton-pulse {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* ========================================
-   IMPRESIÓN / EXPORTAR PDF
-======================================== */
 @media print {
-  #sidebar, nav, .tab-buttons, .filtro-rango-toolbar, .export-buttons,
-  .btn-fab, #toast-container, #customAlert {
-    display: none !important;
-  }
-  main { margin-left: 0 !important; padding-top: 0 !important; }
-  .tab-content { display: none !important; }
-  .tab-content.active { display: block !important; }
-  .chart-grid-2 { grid-template-columns: 1fr 1fr !important; }
-  .kpi-card, .chart { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
-}
-
-/* ========================================
-   TOP MOROSOS
-======================================== */
-.table-responsive {
-  overflow-x: auto;
-  margin-bottom: 1rem;
-}
-
-.tabla-morosos td:last-child,
-.tabla-morosos th:last-child {
-  text-align: right;
-}
-
-.tabla-morosos td:last-child {
-  font-weight: 700;
-  color: var(--color-danger);
+  .reportes-panel.oculto { display: none !important; }
+  .graficos { grid-template-columns: 1fr 1fr; }
+  .reportes-bloque, .card { break-inside: avoid; }
 }

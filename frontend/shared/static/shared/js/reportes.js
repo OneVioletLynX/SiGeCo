@@ -1,154 +1,121 @@
+/*
+ * Reportes > Listado de alumnos.
+ * La tabla, el PDF y el Excel salen de la misma consulta (/api/reportes/alumnos/,
+ * ERR-023): una fila por alumno y carrera, con estado y carrera de esa cursada.
+ */
 document.addEventListener("DOMContentLoaded", () => {
-    if (!getToken()) { logout(); return; }
+    const $ = (id) => document.getElementById(id);
+    const buscador = $("buscador"), estado = $("filtroEstado"), carrera = $("filtroCarrera");
+    const tbody = document.querySelector("#tablaAlumnos tbody");
+    const COLUMNAS = 7;
+    const ESTADO_ACTIVO = "1";
 
-    const API = "http://127.0.0.1:8000";
-    const tabla = document.querySelector("#tabla-alumnos tbody");
-    const downloadButton = document.getElementById('generar-pdf-btn');
-    const filtroCarreraSelect = document.getElementById("filtroCarrera");
-    const filtroEstadoSelect = document.getElementById("filtroEstado");
-    const buscadorInput = document.getElementById("buscador");
+    let filas = [];
+    let ordenCampo = "nombre", ordenAsc = true;
 
-    let mapaEstados = {};
-    let mapaCarreras = {};
-    let filtroCarrera = "all";
-    let filtroEstado = "all";
-    let filtroBusqueda = "";
-    let debounceTimer = null;
+    const filaEstado = (html) => `<tr><td colspan="${COLUMNAS}">${html}</td></tr>`;
+    const filtros = () => ({ estado: estado.value, carrera: carrera.value, search: buscador.value.trim() });
 
-    function setLoading() {
-        if (tabla) tabla.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando...</td></tr>`;
+    const pager = crearPaginador($("paginador"), {
+        porPagina: 20,
+        etiqueta: "filas",
+        claveStorage: "reporte_alumnos",
+        onChange: () => mostrarPagina(),
+    });
+
+    const CLAVES = {
+        legajo: (f) => f.legajo || "",
+        nombre: (f) => `${f.apellido} ${f.nombre}`,
+        dni: (f) => Number(f.dni) || 0,
+        carrera: (f) => f.carrera || "",
+        estado: (f) => f.estado || "",
+        anio_ingreso: (f) => Number(f.anio_ingreso) || 0,
+    };
+
+    function ordenar() {
+        filas = ordenarPor(ordenarPor(filas, CLAVES.nombre, true), CLAVES[ordenCampo], ordenAsc);
     }
 
-    function setEmpty() {
-        if (tabla) tabla.innerHTML = `
+    habilitarOrden($("tablaAlumnos"), {
+        onOrden: (campo, asc) => {
+            ordenCampo = campo;
+            ordenAsc = asc;
+            ordenar();
+            pager.irA(1);
+            mostrarPagina();
+        },
+    });
+
+    function contacto(f) {
+        if (!f.telefono && !f.email) return '<span class="dato-secundario">Sin datos</span>';
+        const tel = f.telefono ? escHtml(f.telefono) : "";
+        const correo = f.email ? `<span class="dato-secundario">${escHtml(f.email)}</span>` : "";
+        return [tel, correo].filter(Boolean).join("<br>");
+    }
+
+    function mostrarPagina() {
+        pager.setTotal(filas.length);
+        const pagina = pager.recortar(filas);
+        if (!pagina.length) {
+            tbody.innerHTML = filaEstado(stateBox("vacio", "Ningún alumno coincide con el filtro.", "Probá con otro estado, carrera o búsqueda."));
+            return;
+        }
+        tbody.innerHTML = pagina.map((f) => `
             <tr>
-                <td colspan="5" style="text-align:center;padding:3rem;color:var(--text-muted);">
-                    <span class="material-icons" style="font-size:2.5rem;display:block;margin-bottom:0.5rem;opacity:0.4;">people</span>
-                    Sin alumnos para los filtros seleccionados.
-                </td>
-            </tr>`;
+              <td><span class="dato-secundario">${escHtml(f.legajo || "—")}</span></td>
+              <td><a href="/alumnos/${encodeURIComponent(f.id_alumno)}/">${escHtml(f.apellido)}, ${escHtml(f.nombre)}</a></td>
+              <td>${escHtml(f.dni || "—")}</td>
+              <td>${escHtml(f.carrera || "—")}</td>
+              <td><span class="chip ${f.estado_id == ESTADO_ACTIVO ? "chip-ok" : "chip-neutro"}"><span class="dot"></span>${escHtml(f.estado || "Sin estado")}</span></td>
+              <td class="num">${escHtml(f.anio_ingreso || "—")}</td>
+              <td>${contacto(f)}</td>
+            </tr>`).join("");
     }
 
-    async function cargarCarreras() {
-        const resp = await authFetch(`${API}/api/carreras/`);
-        if (!resp || !resp.ok) return;
-        const carreras = await resp.json();
-        carreras.forEach(c => {
-            mapaCarreras[String(c.id_carrera)] = c.descripcion;
-            const opt = document.createElement("option");
-            opt.value = String(c.id_carrera);
-            opt.textContent = c.descripcion;
-            filtroCarreraSelect.appendChild(opt);
-        });
+    async function cargar() {
+        tbody.innerHTML = filaEstado(stateBox("cargando", "Cargando…", "Trayendo el listado."));
+        const params = new URLSearchParams(Object.entries(filtros()).filter(([, v]) => v));
+        const resp = await authFetch(`${API_REPORTES}/api/reportes/alumnos/?${params}`).catch(() => null);
+        if (!resp || !resp.ok) {
+            filas = [];
+            pager.setTotal(0);
+            tbody.innerHTML = filaEstado(stateBox("error", "No se pudo cargar el listado.", "Revisá la conexión y volvé a intentar."));
+            $("resumenListado").innerHTML = "&nbsp;";
+            return;
+        }
+        filas = (await resp.json()).filas;
+        ordenar();
+        pager.irA(1);
+        mostrarPagina();
+        const alumnos = new Set(filas.map((f) => f.id_alumno)).size;
+        $("resumenListado").textContent = `${filas.length.toLocaleString("es-AR")} filas, ${alumnos.toLocaleString("es-AR")} alumnos. El PDF y el Excel salen con estos mismos filtros.`;
     }
 
     async function cargarEstados() {
-        const resp = await authFetch(`${API}/api/estados/`);
+        const resp = await authFetch(`${API_REPORTES}/api/estados/`);
         if (!resp || !resp.ok) return;
-        const estados = await resp.json();
-        estados.forEach(e => {
-            mapaEstados[String(e.id_estado)] = e.descripcion;
-            const opt = document.createElement("option");
-            opt.value = String(e.id_estado);
-            opt.textContent = e.descripcion;
-            filtroEstadoSelect.appendChild(opt);
-        });
+        (await resp.json()).forEach((e) => estado.add(new Option(e.descripcion, e.id_estado)));
+        estado.value = ESTADO_ACTIVO;   // REP-44: por defecto, los activos
     }
 
-    async function cargarAlumnos() {
-        setLoading();
-        const url = new URL(`${API}/api/alumnos/`);
-        // "Todos" explícito: sin el parámetro, /api/alumnos/ devuelve solo activos
-        // (la tabla mostraba 242 mientras el PDF, con otro servicio, traía todos).
-        url.searchParams.append('estado', filtroEstado);
-        if (filtroCarrera !== "all") url.searchParams.append('carrera', filtroCarrera);
-        if (filtroBusqueda) url.searchParams.append('search', filtroBusqueda);
-
-        const resp = await authFetch(url.toString());
-        if (!resp || !resp.ok) {
-            showAlert("No se pudieron cargar los alumnos.", "error");
-            setEmpty();
-            return;
-        }
-        const alumnos = await resp.json();
-
-        if (!tabla) return;
-        tabla.innerHTML = "";
-
-        if (!alumnos.length) { setEmpty(); return; }
-
-        alumnos.forEach(alumno => {
-            const tr = document.createElement("tr");
-            const estadoDesc = mapaEstados[String(alumno.estado_actual)] ?? "-";
-            const carreraDesc = mapaCarreras[String(alumno.carrera_actual)] ?? "-";
-            tr.innerHTML = `
-                <td>${alumno.legajo ?? '-'}</td>
-                <td>${alumno.apellido ?? '-'}, ${alumno.nombre ?? '-'}</td>
-                <td>${alumno.dni ?? '-'}</td>
-                <td>${estadoDesc}</td>
-                <td>${carreraDesc}</td>
-            `;
-            tabla.appendChild(tr);
-        });
-    }
-
-    buscadorInput?.addEventListener("input", e => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-            filtroBusqueda = e.target.value.trim();
-            cargarAlumnos();
-        }, 350);
+    let espera = null;
+    buscador.addEventListener("input", () => {
+        clearTimeout(espera);
+        espera = setTimeout(cargar, 350);
     });
-
-    filtroEstadoSelect?.addEventListener("change", e => {
-        filtroEstado = e.target.value;
-        cargarAlumnos();
+    estado.addEventListener("change", cargar);
+    carrera.addEventListener("change", cargar);
+    $("btnLimpiar").addEventListener("click", () => {
+        buscador.value = "";
+        estado.value = ESTADO_ACTIVO;
+        carrera.value = "";
+        cargar();
     });
-
-    filtroCarreraSelect?.addEventListener("change", e => {
-        filtroCarrera = e.target.value;
-        cargarAlumnos();
-    });
-
-    downloadButton?.addEventListener('click', async () => {
-        // No se puede usar window.open() acá: el endpoint exige JWT vía header
-        // Authorization, que una navegación de navegador no puede mandar. Se
-        // pide como blob con authFetch (mismo patrón que "Exportar CSV" en
-        // Estadísticas) y se dispara la descarga a mano.
-        const pdfUrl = new URL(`${API}/api/generar_pdf_alumnos/`);
-        if (filtroEstado !== "all") pdfUrl.searchParams.append('estado', filtroEstado);
-        if (filtroCarrera !== "all") pdfUrl.searchParams.append('carrera', filtroCarrera);
-        if (filtroBusqueda) pdfUrl.searchParams.append('search', filtroBusqueda);
-
-        // Sin filtrar puede tardar bastante (xhtml2pdf con muchas filas) — se
-        // deshabilita el botón y se avisa que está generando para que no
-        // parezca colgado.
-        const textoOriginal = downloadButton.innerHTML;
-        downloadButton.disabled = true;
-        downloadButton.innerHTML = '<span class="material-icons" style="font-size:1.1rem; vertical-align:middle;">hourglass_empty</span> Generando…';
-        try {
-            const resp = await authFetch(pdfUrl.toString());
-            if (!resp || !resp.ok) {
-                showAlert("No se pudo generar el PDF.", "error");
-                return;
-            }
-            const blob = await resp.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = 'Listado_de_alumnos.pdf';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(blobUrl);
-        } finally {
-            downloadButton.disabled = false;
-            downloadButton.innerHTML = textoOriginal;
-        }
-    });
+    $("btnPdf").addEventListener("click", (e) => descargarReporte("/api/generar_pdf_alumnos/", filtros(), "listado_de_alumnos.pdf", e.currentTarget));
+    $("btnExcel").addEventListener("click", (e) => descargarExcel("alumnos", filtros(), "listado_de_alumnos.xlsx", e.currentTarget));
 
     (async () => {
-        await Promise.all([cargarCarreras(), cargarEstados()]);
-        await cargarAlumnos();
+        await Promise.all([cargarEstados(), cargarCarreras(carrera)]);
+        cargar();
     })();
 });

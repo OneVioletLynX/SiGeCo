@@ -3,140 +3,83 @@
 
 {% block title %}Reportes{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'shared/css/reportes.css' %}?v=10">
+{% endblock %}
+
 {% block content %}
-<div class="table-wrapper">
+<div class="reportes-page">
 
-    <div class="form-header">
-        <h1>Reportes</h1>
+  <header class="page-header">
+    <div>
+      <h1>Reportes</h1>
+      <p class="contexto">Listados y resúmenes para descargar en PDF o Excel.</p>
     </div>
+  </header>
 
-    <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:1.25rem; margin-top:0.5rem;">
+  <h2 class="reportes-subtitulo">Alumnos</h2>
+  <div class="tarjetas-enlace">
+    <a href="{% url 'reportes:reportes_alumnos' %}" class="tarjeta-enlace">
+      <span class="icono"><span class="material-icons">group</span></span>
+      <div class="cuerpo">
+        <h3>Listado de alumnos</h3>
+        <p>Padrón por estado y carrera, con datos de contacto. PDF y Excel.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+    <a href="{% url 'reportes:reportes_demografico' %}" class="tarjeta-enlace">
+      <span class="icono"><span class="material-icons">location_city</span></span>
+      <div class="cuerpo">
+        <h3>Alumnos por localidad</h3>
+        <p>De dónde vienen los alumnos y los ingresantes, por carrera y año. PDF y Excel.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+  </div>
 
-        <!-- Listado de Alumnos -->
-        <a href="{% url 'reportes:reportes_alumnos' %}" class="reporte-card">
-            <div class="reporte-card-icon" style="background:#ede9fe; color:#7c3aed;">
-                <span class="material-icons">group</span>
-            </div>
-            <div class="reporte-card-body">
-                <h2>Listado de Alumnos</h2>
-                <p>Padrón filtrado por estado y carrera. Exportable a PDF.</p>
-            </div>
-            <span class="material-icons reporte-card-arrow">chevron_right</span>
-        </a>
-
-        <!-- Bonos Cooperadores -->
-        <a href="{% url 'reportes:reportes_bonos' %}" class="reporte-card">
-            <div class="reporte-card-icon" style="background:#dcfce7; color:#16a34a;">
-                <span class="material-icons">receipt_long</span>
-            </div>
-            <div class="reporte-card-body">
-                <h2>Bonos Cooperadores</h2>
-                <p>Bonos cobrados por carrera en un período. Incluye vencidos e inscripciones.</p>
-            </div>
-            <span class="material-icons reporte-card-arrow">chevron_right</span>
-        </a>
-
-        <!-- Reporte Demográfico -->
-        <a href="{% url 'reportes:reportes_demografico' %}" class="reporte-card">
-            <div class="reporte-card-icon" style="background:#fef3c7; color:#d97706;">
-                <span class="material-icons">location_city</span>
-            </div>
-            <div class="reporte-card-body">
-                <h2>Reporte Demográfico</h2>
-                <p>Distribución de alumnos e ingresantes por localidad. Filtrable por carrera y año. Exportable a PDF.</p>
-            </div>
-            <span class="material-icons reporte-card-arrow">chevron_right</span>
-        </a>
-
-        <!-- Recaudación -->
-        <a href="{% url 'reportes:reportes_recaudacion' %}" class="reporte-card">
-            <div class="reporte-card-icon" style="background:#e0f2fe; color:#0369a1;">
-                <span class="material-icons">savings</span>
-            </div>
-            <div class="reporte-card-body">
-                <h2>Recaudación</h2>
-                <p>Resumen de ingresos por período, método de pago, carrera y concepto. Exportable a PDF y CSV.</p>
-            </div>
-            <span class="material-icons reporte-card-arrow">chevron_right</span>
-        </a>
-
-    </div>
+  <h2 class="reportes-subtitulo">Cobranza</h2>
+  <div class="tarjetas-enlace">
+    <a href="{% url 'reportes:reportes_recaudacion' %}" class="tarjeta-enlace">
+      <span class="icono"><span class="material-icons">savings</span></span>
+      <div class="cuerpo">
+        <h3>Recaudación</h3>
+        <p>Lo cobrado en un período por medio de pago, carrera y concepto, comparado con el año anterior.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+    <a href="{% url 'reportes:reportes_bonos' %}" class="tarjeta-enlace">
+      <span class="icono"><span class="material-icons">receipt_long</span></span>
+      <div class="cuerpo">
+        <h3>Cuotas por carrera</h3>
+        <p>Cuotas, recargos e inscripciones cobradas por carrera, y qué meses pagó cada alumno.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+    <a href="{% url 'reportes:reportes_cobrado_esperado' %}" class="tarjeta-enlace">
+      <span class="icono"><span class="material-icons">balance</span></span>
+      <div class="cuerpo">
+        <h3>Cobrado contra esperado</h3>
+        <p>Cuánto se esperaba cobrar con las cuotas del año, cuánto se cobró y cuánto falta.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+    <a href="{% url 'reportes:reportes_anulados' %}" class="tarjeta-enlace oculto" id="tarjetaAnulados">
+      <span class="icono"><span class="material-icons">block</span></span>
+      <div class="cuerpo">
+        <h3>Pagos anulados</h3>
+        <p>Qué cobros se anularon, cuándo, por qué y quién lo hizo.</p>
+      </div>
+      <span class="material-icons flecha">chevron_right</span>
+    </a>
+  </div>
 
 </div>
+{% endblock %}
 
-<style>
-.reporte-card {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    background: #fff;
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 1.25rem 1rem;
-    text-decoration: none;
-    color: var(--text-color);
-    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-    transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s;
-    cursor: pointer;
-}
-.reporte-card:hover {
-    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
-    border-color: var(--color-primary);
-    transform: translateY(-2px);
-    color: var(--text-color);
-    text-decoration: none;
-}
-.reporte-card--disabled {
-    cursor: default;
-    opacity: 0.65;
-}
-.reporte-card--disabled:hover {
-    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-    border-color: var(--border-color);
-    transform: none;
-}
-.reporte-card-icon {
-    flex-shrink: 0;
-    width: 48px;
-    height: 48px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.reporte-card-icon .material-icons {
-    font-size: 1.6rem;
-}
-.reporte-card-body {
-    flex: 1;
-    min-width: 0;
-}
-.reporte-card-body h2 {
-    font-size: 0.95rem;
-    font-weight: 700;
-    margin: 0 0 0.2rem;
-    color: var(--text-title-color);
-}
-.reporte-card-body p {
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    margin: 0;
-    line-height: 1.4;
-}
-.reporte-card-arrow {
-    color: var(--text-muted);
-    font-size: 1.3rem;
-    flex-shrink: 0;
-}
-.reporte-card-badge {
-    flex-shrink: 0;
-    background: #f3f4f6;
-    color: #6b7280;
-    font-size: 0.72rem;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 20px;
-}
-</style>
-
+{% block extra_js %}
+<script src="{% static 'shared/js/reportes_comun.js' %}?v=1"></script>
+<script>
+  // Pagos anulados es parte de Cobros: solo se ofrece a quien tiene ese acceso
+  if (puedeVerCobros()) document.getElementById("tarjetaAnulados").classList.remove("oculto");
+</script>
 {% endblock %}

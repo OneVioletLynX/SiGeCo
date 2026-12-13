@@ -17,3 +17,9 @@ def reportes_demografico(request):
 
 def reportes_recaudacion(request):
     return render(request, 'reportes/reportes_recaudacion.html')
+
+def reportes_cobrado_esperado(request):
+    return render(request, 'reportes/reportes_cobrado_esperado.html')
+
+def reportes_anulados(request):
+    return render(request, 'reportes/reportes_anulados.html')
