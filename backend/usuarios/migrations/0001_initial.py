@@ -4,6 +4,30 @@ import django.utils.timezone
 from django.db import migrations, models
 
 
+# Instalación en una base vacía: la tabla no la administra Django
+# (managed=False) y existía antes que las migraciones, así que acá se crea
+# solo si falta, con la forma que tenía en ese momento. Las migraciones
+# siguientes la llevan a la forma actual (0002 borra el índice `token`, 0003
+# y 0004 agregan columnas). En una base que ya la tiene no cambia nada.
+CREAR_TABLA = """
+CREATE TABLE IF NOT EXISTS usuarios_usuario (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    nombre        VARCHAR(100) NOT NULL,
+    apellido      VARCHAR(100) NOT NULL,
+    username      VARCHAR(50)  NOT NULL,
+    email         VARCHAR(254) NULL,
+    password_hash VARCHAR(128) NOT NULL,
+    rol           VARCHAR(40)  NOT NULL DEFAULT 'SECRETARIA',
+    creado        DATETIME     NOT NULL,
+    actualizado   DATETIME     NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY username (username),
+    UNIQUE KEY email (email),
+    UNIQUE KEY token (rol)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+"""
+
+
 class Migration(migrations.Migration):
 
     initial = True
@@ -12,6 +36,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # Nunca se borra la tabla al deshacer: tiene los usuarios reales.
+        migrations.RunSQL(sql=CREAR_TABLA, reverse_sql=migrations.RunSQL.noop),
         migrations.CreateModel(
             name='Usuario',
             fields=[

@@ -859,3 +859,48 @@ class CacheEnArchivosTests(TestCase):
                  mock.patch('backend.cache_archivos.time.sleep'):
                 self.assertEqual(c.get('k', 0), 0)      # como si no estuviera
                 c.set('k', 6)                           # no guarda, pero no falla
+
+
+class CrearAdminTests(BaseUsuarios):
+    """Comando `crear_admin`: primer Administrador de una instalación nueva."""
+
+    def correr(self, *args, password='clave-segura-1'):
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        salida = StringIO()
+        with mock.patch.dict('os.environ', {'SIGECO_ADMIN_PASSWORD': password}):
+            call_command('crear_admin', '--no-input', *args, stdout=salida)
+        return salida.getvalue()
+
+    def test_crea_admin_con_contrasena_cifrada_y_auditoria(self):
+        salida = self.correr('--username', 'Ana', '--nombre', 'Ana', '--apellido', 'Pérez',
+                             '--email', 'ana@instituto.edu.ar')
+        u = Usuario.objects.get(username='ana')
+        self.assertEqual(u.rol, 'ADMIN')
+        self.assertTrue(u.activo)
+        self.assertTrue(check_password('clave-segura-1', u.password_hash))
+        self.assertIn("'ana'", salida)
+        self.assertTrue(RegistroAuditoria.objects.filter(
+            accion='ALTA', entidad='usuario', entidad_id=u.id).exists())
+
+    def test_correo_opcional(self):
+        self.correr('--username', 'admin', '--nombre', 'A', '--apellido', 'B')
+        self.assertIsNone(Usuario.objects.get(username='admin').email)
+
+    def test_rechaza_usuario_o_correo_repetido(self):
+        from django.core.management.base import CommandError
+        self.crear('admin', make_password('x'), email='a@b.com')
+        with self.assertRaisesMessage(CommandError, 'Ya existe el usuario'):
+            self.correr('--username', 'ADMIN', '--nombre', 'A', '--apellido', 'B')
+        with self.assertRaisesMessage(CommandError, 'correo'):
+            self.correr('--username', 'otro', '--nombre', 'A', '--apellido', 'B', '--email', 'A@b.com')
+        self.assertEqual(Usuario.objects.count(), 1)
+
+    def test_contrasena_corta_o_faltante_no_crea_nada(self):
+        from django.core.management.base import CommandError
+        with self.assertRaisesMessage(CommandError, 'al menos 8'):
+            self.correr('--username', 'admin', '--nombre', 'A', '--apellido', 'B', password='corta')
+        with self.assertRaisesMessage(CommandError, 'Falta --apellido'):
+            self.correr('--username', 'admin', '--nombre', 'A')
+        self.assertFalse(Usuario.objects.exists())
