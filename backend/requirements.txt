@@ -27,6 +27,12 @@ tzdata==2025.2
 # PDF (comprobantes, estado de cuenta, reportes)
 xhtml2pdf==0.2.17
 reportlab==4.5.1
+# Las trae xhtml2pdf: fijas en las versiones probadas (con otras mas nuevas,
+# cada comando muestra un aviso de cryptography)
+svglib==2.2.0
+pyHanko==0.36.2
+pyhanko-certvalidator==0.31.4
+cryptography==50.0.0
 
 # Excel (exportar los reportes)
 openpyxl==3.1.5
