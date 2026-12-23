@@ -678,6 +678,18 @@ def anular_pago(pago, motivo, usuario_nombre=None, usuario=None):
 # Generación mensual de cuotas y vencimientos
 # ---------------------------------------------------------------------------
 
+def cursadas_del_mes(anio, mes):
+    """Cursadas activas a las que les corresponde la cuota de ese mes."""
+    # Las cursadas que empiezan en un año posterior (alta en octubre para el
+    # ciclo siguiente) no generan cuotas del año en curso: solo su inscripción.
+    # Al completar un mes anterior tampoco entra quien se inscribió después de
+    # ese mes: no cursaba todavía.
+    ultimo_dia = date(anio, mes, calendar.monthrange(anio, mes)[1])
+    return CarreraCursada.objects.filter(
+        id_estado_id=ID_ESTADO_CURSADA_ACTIVA,
+    ).exclude(anio_ingreso__gt=anio).exclude(inscripcion__gt=ultimo_dia)
+
+
 def generar_cuotas_mes(anio=None, mes=None):
     """
     Genera las cuotas del mes para todas las cursadas activas. Idempotente
@@ -697,14 +709,7 @@ def generar_cuotas_mes(anio=None, mes=None):
     # Solo importa el estado de la CURSADA: una carrera dada de baja no admite
     # alumnos nuevos, pero los que ya la cursan siguen generando cuotas (lo que
     # promete el modal de baja de Carreras) salvo que se los inactive también.
-    # Las cursadas que empiezan en un año posterior (alta en octubre para el
-    # ciclo siguiente) no generan cuotas del año en curso: solo su inscripción.
-    # Al completar un mes anterior tampoco entra quien se inscribió después de
-    # ese mes: no cursaba todavía.
-    ultimo_dia = date(anio, mes, calendar.monthrange(anio, mes)[1])
-    cursadas = CarreraCursada.objects.filter(
-        id_estado_id=ID_ESTADO_CURSADA_ACTIVA,
-    ).exclude(anio_ingreso__gt=anio).exclude(inscripcion__gt=ultimo_dia).select_related("alumno", "carrera")
+    cursadas = cursadas_del_mes(anio, mes).select_related("alumno", "carrera")
 
     estado = ESTADO_VENCIDA if esta_vencida(anio, mes, hoy) else ESTADO_PENDIENTE
     precios = {}
@@ -750,7 +755,8 @@ def estado_generacion(hoy=None):
     return {
         "anio": hoy.year,
         "meses": meses,
-        "faltantes": [m for m in meses if m["cuotas"] == 0],
+        # Sin nadie cursando ese mes (instalación nueva) no falta generar nada
+        "faltantes": [m for m in meses if m["cuotas"] == 0 and cursadas_del_mes(hoy.year, m["mes"]).exists()],
         "ultima_ejecucion": tarea.ultima_ejecucion if tarea else None,
         "ultima_ok": tarea.ok if tarea else None,
         "ultimo_detalle": tarea.detalle if tarea else "",

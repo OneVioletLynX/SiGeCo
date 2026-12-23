@@ -32,8 +32,9 @@
         $("kpiPagadas").textContent = "—";
         $("kpiPendientes").textContent = "—";
         $("kpiPagadasContexto").textContent = "Todavía no hay cuotas de este mes";
-        $("kpiPendientesContexto").textContent = d.es_mes_de_cuota ? "Se generan solas cada día" : "En enero y febrero no se cobran cuotas";
-        if (d.es_mes_de_cuota) {
+        $("kpiPendientesContexto").textContent = !d.es_mes_de_cuota ? "En enero y febrero no se cobran cuotas"
+          : d.hay_cursadas ? "Se generan solas cada día" : "Todavía no hay alumnos cursando";
+        if (d.es_mes_de_cuota && d.hay_cursadas) {
           $("avisoCuotasTexto").innerHTML = `<strong>Atención.</strong> Las cuotas de ${escHtml(d.mes)} todavía no se generaron. ` +
             "El sistema las genera solo cada día; si siguen sin aparecer, se pueden generar desde el Listado de Cobros.";
           $("avisoCuotas").hidden = false;
@@ -59,7 +60,7 @@
         $("kpiVencimiento").textContent = fmtFecha(d.vencimiento);
         const dias = Math.round((new Date(d.vencimiento + "T00:00:00") - new Date(hoyISO() + "T00:00:00")) / 86400000);
         $("kpiVencimientoContexto").textContent = d.vencidas
-          ? `Ya venció; la próxima vence el ${d.dia_vencimiento} del mes que viene`
+          ? `Ya venció; la próxima vence el ${fmtFecha(d.proximo_vencimiento)}`
           : dias === 0 ? "Vence hoy" : `Faltan ${plural(dias, "día", "días")}`;
       } else {
         $("kpiVencimiento").textContent = "—";

@@ -781,12 +781,15 @@ class ResumenMesActual(APIView):
             "anio":              hoy.year,
             "es_mes_de_cuota":   hoy.month in meses_cuota(),
             "ya_generadas":      cuotas_total > 0,
+            # Sin nadie cursando (instalación nueva) no falta generar nada
+            "hay_cursadas":      services.cursadas_del_mes(hoy.year, hoy.month).exists(),
             "cuotas_total":      cuotas_total,
             "cuotas_pagadas":    cuotas_pagadas,
             "cuotas_pendientes": cuotas_total - cuotas_pagadas,
             "cuotas_vencidas":   cuotas_vencidas,
             "vencimiento":       vencimiento.isoformat(),
             "vencidas":          hoy > vencimiento,
+            "proximo_vencimiento": constantes.proximo_vencimiento(hoy).isoformat(),
             "dia_vencimiento":   constantes.dia_vencimiento(),
             "ciclo":             constantes.texto_ciclo(),
         })

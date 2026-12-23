@@ -130,6 +130,14 @@ def fecha_vencimiento(anio, id_mes):
     return venc
 
 
+def proximo_vencimiento(hoy):
+    """Vencimiento del próximo mes del ciclo, después del mes en curso (en
+    diciembre, el del primer mes del ciclo siguiente)."""
+    ciclo = meses_cuota()
+    siguiente = next((m for m in ciclo if m > hoy.month), None)
+    return fecha_vencimiento(hoy.year, siguiente) if siguiente else fecha_vencimiento(hoy.year + 1, ciclo[0])
+
+
 def esta_vencida(anio, id_mes, hoy=None):
     venc = fecha_vencimiento(anio, id_mes)
     return bool(venc and (hoy or date.today()) > venc)
