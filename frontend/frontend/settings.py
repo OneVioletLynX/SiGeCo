@@ -66,6 +66,8 @@ INSTALLED_APPS = [
 # =====================================================
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Sirve los archivos estáticos también con DEBUG=False (servidor waitress, servidor.py)
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -119,6 +121,9 @@ DATABASES = {
 STATIC_URL  = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'shared' / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# WhiteNoise los toma directo de STATICFILES_DIRS y de cada app: no hace falta
+# correr collectstatic al instalar ni al actualizar el código.
+WHITENOISE_USE_FINDERS = True
 
 # Logs (NUC-16): avisos y errores (PDF, fichas) en frontend/logs/frontend.log,
 # rota solo (5 MB x 5). LOG_DIR en el .env para cambiar la carpeta.
