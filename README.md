@@ -80,6 +80,19 @@ Los comandos son para Windows (PowerShell), desde la carpeta del repositorio.
 
 El paso a paso completo, con capturas y la solución de problemas comunes, está en el manual de instalación.
 
+## Datos de demostración
+
+Para mostrar el sistema sin usar datos reales, en una **base aparte recién instalada** (desde `backend/`):
+
+```powershell
+..\venv\Scripts\python manage.py cargar_demo
+```
+
+Carga 4 carreras, 60 alumnos inventados y sus cobros, con fechas calculadas desde el día en que se corre. Si la base ya tiene carreras, alumnos o cobros, no hace nada. Crea también los usuarios `secretaria` y `coordinacion` y muestra su contraseña.
+
+- `--integrante "Nombre Apellido <correo>"` agrega un alumno con un correo real, para mostrar un envío (se puede repetir). Los demás correos no existen. Conviene cargar además `MENSAJERIA_SOLO_A` en `backend/.env` con esos mismos correos.
+- `--rehacer` borra los datos de demostración y los carga de nuevo con la fecha de hoy (por ejemplo, el día de la presentación, para que la caja del día tenga cobros).
+
 ## Pruebas
 
 Desde `backend/`:
